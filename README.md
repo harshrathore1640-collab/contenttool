@@ -8,22 +8,23 @@ Cloudflare-first starter project for discovering GTA 6 video research, ranking c
 - Transparent research scoring from views/hour and engagement. This is not a prediction of virality.
 - Add ideas, draft captions, and save future publication times (planning does not post).
 - Cron-driven research twice daily, conditional on YouTube credentials.
-- Password-protected API via an ADMIN_TOKEN secret and zero auto-publishing.
+- Admin-token-protected API and zero auto-publishing.
 - Responsive dark dashboard served by the Worker.
 
 ## Run locally
-1. Install Node.js 20+, then `npm install`.
+1. Install Node.js 22+, then `npm install`.
 2. Copy `.dev.vars.example` to `.dev.vars` and fill in `ADMIN_TOKEN` and `YOUTUBE_API_KEY`.
-3. `npm run dev`, open the local Worker URL, enter your admin token.
-4. `npm run check` validates types.
+3. `npm run dev`, open the local Worker URL and enter your admin token.
+4. `npm run check` validates types and `npx wrangler deploy --dry-run` checks bundling.
 
 ## Deploy (free services only)
-1. Set an appropriate `ADMIN_TOKEN` and `YOUTUBE_API_KEY` using Cloudflare **Worker secrets**. Never commit actual tokens.
-2. Run `npm run deploy` only after confirming the account remains on **Workers Free**, and that no paid add-ons are enabled.
-3. Visit your resulting workers.dev endpoint and `/health`.
-4. Run one manual discovery, confirm real results, add an idea, and create a planned item.
+1. Confirm Cloudflare Workers Free and that no paid add-ons are enabled.
+2. Configure `ADMIN_TOKEN` and `YOUTUBE_API_KEY` as Worker secrets; never commit tokens.
+3. Run `npm run deploy` from an authenticated Cloudflare CLI.
+4. Open the resulting workers.dev endpoint and `/health`.
+5. Run one manual discovery, confirm results, add an idea, and create a planned item.
 
-Nothing automatically deploys from GitHub with this repository yet; connecting a Cloudflare account to GitHub or running a local deploy command is required.
+This repository does not automatically deploy from GitHub yet. The included GitHub Actions workflow validates the build without deploying or creating paid resources.
 
 ## API endpoints
 - `GET /health` — availability, never returns secrets.
@@ -40,4 +41,4 @@ Agent scheduling uses Cloudflare Cron Triggers. Trending Instagram Reels are not
 YouTube discovery uses official metadata only. Import/render/publishing should require a supported media source and rights/usage rules.
 
 ## Next phases
-Media source library; FFmpeg processing benchmark on a free or user-owned processor; compliant Instagram OAuth and test publishing; reliable queue, backoff and quota-safe progress reporting; automated performance insights.
+Media source library; FFmpeg processing benchmark on a free or user-owned processor; Instagram OAuth and test publishing; reliable queue, backoff and quota-safe progress reporting; automated performance insights.

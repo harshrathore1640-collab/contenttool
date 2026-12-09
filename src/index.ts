@@ -30,7 +30,7 @@ export default {
       return json({error:"Not found"},404);
     }catch(error){return json({error:error instanceof Error?error.message:"Internal error"},500);}
   },
-  async scheduled(_event:ScheduledEvent,env:Env,ctx:ExecutionContext){
+  async scheduled(_event:ScheduledController,env:Env,ctx:ExecutionContext){
     if(!env.YOUTUBE_API_KEY)return;
     ctx.waitUntil((async()=>{const agent=await getAgentByName(env.ContentAgent,"default");await agent.discover();})());
   }

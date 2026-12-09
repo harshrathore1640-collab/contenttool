@@ -76,4 +76,28 @@ export class ContentAgent extends Agent<Env> {
     this.sql`UPDATE ideas SET status='planned',planned_at=${date.toISOString()},caption=${caption} WHERE id=${id}`;
     return {ok:true,note:"Saved as a plan. Instagram publishing is not connected."};
   }
+  planDay(day:string){
+    this.init();
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))return {ok:false,error:"Date must be YYYY-MM-DD"};
+    const start=new Date(day+"T00:00:00+05:30");
+    if(!Number.isFinite(start.getTime())||start.toISOString().slice(0,10)==="")return {ok:false,error:"Invalid date"};
+    if(start.getTime()+86400000<Date.now())return {ok:false,error:"Select today or a future day"};
+    const end=new Date(start.getTime()+86400000);
+    const occupied=this.sql`SELECT planned_at AS plannedAt FROM ideas WHERE status='planned' AND planned_at>=${start.toISOString()} AND planned_at<${end.toISOString()}` as Array<{plannedAt:string}>;
+    const times=["08:00","09:30","11:00","12:30","14:00","15:30","17:00","18:30","20:00","22:00"];
+    const blocked=new Set(occupied.map(x=>new Date(x.plannedAt).getTime()));
+    const free=times.map(time=>new Date(day+"T"+time+":00+05:30")).filter(x=>x.getTime()>Date.now()&&!blocked.has(x.getTime()));
+    const count=Math.min(free.length,Math.max(0,10-occupied.length));
+    const videos=this.sql`SELECT id,title FROM research WHERE id NOT IN (SELECT research_id FROM ideas WHERE research_id IS NOT NULL) ORDER BY score DESC LIMIT ${count}` as Array<{id:string;title:string}>;
+    const now=new Date().toISOString();let created=0;
+    for(let i=0;i<videos.length;i++){
+      const video=videos[i],id=crypto.randomUUID();
+      const hooks=["This GTA 6 detail deserves another look","What do you think about this GTA 6 moment?","GTA 6 fans are talking about this"];
+      const caption=hooks[i%hooks.length]+" 🎮\\n"+video.title+"\\n#GTA6 #GTAVI #RockstarGames #Gaming";
+      this.sql`INSERT INTO ideas(id,research_id,title,caption,status,planned_at,created_at) VALUES(${id},${video.id},${video.title},${caption},'planned',${free[i].toISOString()},${now})`;
+      created++;
+    }
+    return {ok:true,created,remaining:10-occupied.length-created,note:"Draft schedules created; publishing and video editing remain disconnected."};
+  }
+
 }

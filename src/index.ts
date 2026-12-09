@@ -27,6 +27,10 @@ export default {
         const body=await request.json() as {id?:string;plannedAt?:string;caption?:string};
         return json(await agent.planIdea(String(body.id||"").slice(0,128),String(body.plannedAt||""),String(body.caption||"")));
       }
+      if(path==="/api/plan-day"&&request.method==="POST"){
+        const body=await request.json() as {date?:string};
+        return json(await agent.planDay(String(body.date||"").slice(0,10)));
+      }
       return json({error:"Not found"},404);
     }catch(error){return json({error:error instanceof Error?error.message:"Internal error"},500);}
   },

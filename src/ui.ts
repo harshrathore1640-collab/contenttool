@@ -40,6 +40,10 @@ export const dashboardHtml = `<!doctype html>
 <div class="status"><span>Instagram account</span><b id="instagramStatus">Unconfigured</b></div>
 <div class="status"><span>Real publishing</span><b id="publishingStatus">Disabled</b></div>
 </div><p class="tiny">You can preview a prepared video URL and caption without posting. Creating a Meta container and publishing require explicit separate actions.</p></section></div>
+<div class="layout"><section class="panel"><h2>Production readiness</h2>
+<div class="desc">Live dependencies and uploaded clip inventory. No public posting from this panel.</div><div id="readiness" class="empty">Check readiness to identify blockers.</div>
+<div class="buttons" style="margin-top:12px"><button id="checkPipeline" class="btn">Check readiness</button><button id="draftPipeline" class="btn primary">Draft daily video queue</button></div>
+</section><section class="panel"><h2>Production queue</h2><div class="desc">Only uploaded MP4s can be scheduled; no placeholder videos.</div><div id="pipelineQueue" class="empty">No video drafts.</div></section></div>
 <div class="layout"><section class="panel"><h2>Content idea queue</h2><div class="desc">Save content concepts and plan publication times. Planning does not publish to Instagram.</div><div class="buttons" style="margin-bottom:16px"><button class="btn primary" id="autoPlan">✦ &nbsp; Plan up to 10 ideas for a day</button></div><div id="ideas" class="empty">No saved ideas yet. Use “Add idea” on a research result.</div></section>
 <section class="panel"><h2>Production settings</h2><div class="desc">Daily workflow target · India Standard Time</div><div class="stack"><div class="status"><span>Daily research checks</span><b>2</b></div><div class="status"><span>Draft planning / day</span><b>10</b></div><div class="status"><span>Publishing mode</span><b class="warning">Off</b></div><div class="status"><span>Auto-download</span><b class="warning">Off</b></div><div class="status"><span>Cloudflare paid services</span><b class="green">None enabled by app</b></div></div><div class="alert">Next phase: authorized footage import, editing benchmark and account-specific Instagram publishing.</div></section></div>
 </main></div>
@@ -57,6 +61,9 @@ $("research").className=research.length?"":"empty";
 $("research").innerHTML=research.length?research.map(x=>'<div class="item"><img class="thumb" src="'+esc(x.thumbnail)+'" alt=""><div class="itembody"><b title="'+esc(x.title)+'">'+esc(x.title)+'</b><small>'+esc(x.channel)+' · '+Number(x.views).toLocaleString()+' views · <a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">View source</a></small></div><span class="score">'+x.score+'</span><button class="btn" data-add="'+esc(x.id)+'">+ Idea</button></div>').join(""):"No research results. Configure YouTube API and run discovery.";
 const jobs=data.processJobs||[];$("processJobs").className=jobs.length?"":"empty";
 $("processJobs").innerHTML=jobs.length?jobs.map(j=>'<div class="item"><div class="itembody"><b>'+esc(j.mode==="short"?"Short/Reel edit":"Long video → "+j.clipCount+" clips")+'</b><small>'+esc(j.sourceId)+' · '+esc(j.status)+'</small><small> '+esc(j.detail)+'</small></div></div>').join(""):"No video jobs. Add a source first.";
+const scheduledClips=data.pipelineQueue||[];
+$("pipelineQueue").className=scheduledClips.length?"":"empty";
+$("pipelineQueue").innerHTML=scheduledClips.length?scheduledClips.map(c=>'<div class="item"><div class="itembody"><b>'+esc(c.status)+' · Clip '+esc(c.clipIndex)+'</b><small>'+esc(c.jobId)+' · '+esc(new Date(c.scheduledAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}))+'</small></div></div>').join(""):"No stored videos scheduled yet.";
 const clips=data.mediaClips||[];
 $("storageStatus").textContent=data.configured.storage?"Connected":"Unconfigured";
 $("instagramStatus").textContent=data.configured.instagram?"Connected":"Unconfigured";
@@ -73,6 +80,20 @@ $("runs").className=data.runs.length?"":"empty";$("runs").innerHTML=data.runs.le
 async function refresh(){if(!token){alertMsg("Enter your admin token to connect.");return;}try{show(await api("/api/dashboard"));alertMsg("Dashboard connected. Research data shown only when fetched from the YouTube API.",true)}catch(e){alertMsg(e.message)}}
 $("connect").onclick=()=>{token=$("token").value.trim();sessionStorage.setItem("ct_admin",token);refresh()};
 $("reload").onclick=refresh;
+$("checkPipeline").onclick=async()=>{
+ const day=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
+ try{const r=await api("/api/pipeline/report?date="+encodeURIComponent(day));if(!r.ok)throw Error(r.error);
+ $("readiness").className="";
+ $("readiness").innerHTML=r.stages.map(s=>'<div class="status"><span>'+esc(s.label)+'</span><b class="'+(s.status==="ready"?"green":"warning")+'" title="'+esc(s.reason)+'">'+esc(s.status)+'</b></div>').join("")+
+ '<p class="tiny">'+r.inventory.storedClips+' stored MP4s · '+r.inventory.eligibleClips+' eligible unused clips · '+r.plan.missing+' empty daily slots</p>';
+ alertMsg("Real configuration and clip inventory checked.",true)}catch(e){alertMsg(e.message)}
+};
+$("draftPipeline").onclick=async()=>{
+ const day=prompt("Draft date YYYY-MM-DD (India time)",new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}));
+ if(!day)return;
+ try{const r=await api("/api/pipeline/draft","POST",{date:day});if(!r.ok)throw Error(r.error);await refresh();alertMsg("Drafted "+r.created+" real clips. "+r.missing+" slots remain. No public posts.",true)}catch(e){alertMsg(e.message)}
+};
+
 async function queueVideo(mode){
  const sourceId=$(mode==="short"?"shortSource":"longSource").value.trim();
  const clipCount=mode==="short"?1:Number($("longCount").value);

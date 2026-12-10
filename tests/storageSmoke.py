@@ -51,6 +51,19 @@ try:
     raise AssertionError("Unsigned media accessible")
 except urllib.error.HTTPError as err:
     assert err.code==404
+from datetime import datetime,timezone,timedelta
+day=(datetime.now(timezone.utc)+timedelta(days=3, hours=5, minutes=30)).date().isoformat()
+report=json.loads(request("/api/pipeline/report?date="+day,headers={"Authorization":"Bearer "+TOKEN}))
+assert report["ok"] and report["inventory"]["storedClips"]==1,report
+assert report["inventory"]["eligibleClips"]==1,report
+scheduled=post("/api/pipeline/draft",{"date":day})
+assert scheduled["ok"] and scheduled["created"]==1,scheduled
+repeat=post("/api/pipeline/draft",{"date":day})
+assert repeat["ok"] and repeat["created"]==0,repeat
+summary=json.loads(request("/api/dashboard",headers={"Authorization":"Bearer "+TOKEN}))
+assert len(summary["pipelineQueue"])==1,summary["pipelineQueue"]
+assert summary["pipelineQueue"][0]["status"]=="draft",summary["pipelineQueue"]
+assert not summary["configured"]["publisher"]
 done=post("/api/process/finish",{"id":job["id"],"lease":job["lease"],"ok":True,"detail":"Uploaded in local test"})
 assert done["ok"],done
 print("Local R2 object upload, signed media download, authorization and job lifecycle passed")

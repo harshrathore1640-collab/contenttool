@@ -1,5 +1,7 @@
 import { Agent } from "agents";
 import { calculateScore, TOPICS } from "./score";
+import {readinessStages,draftSlotPlan} from "./pipeline";
+import {igReady} from "./publishing";
 import { DAILY_TARGET, draftCaption, freePostingSlots, validDay } from "./planner";
 import { parseVideoReference, normalizeMediaUrl, lookupYouTubeDetails, lookupYouTubeEmbed, SEARCH_PROFILES, classifyDuration, type SourceUsage } from "./videoSources";
 export type Env = {ContentAgent:DurableObjectNamespace<ContentAgent>;ADMIN_TOKEN?:string;YOUTUBE_API_KEY?:string;MEDIA_HOSTS?:string;MEDIA_BUCKET?:R2Bucket;MEDIA_SIGNING_KEY?:string;IG_USER_ID?:string;IG_ACCESS_TOKEN?:string;IG_API_VERSION?:string;IG_PUBLISH_ENABLED?:string};
@@ -9,12 +11,13 @@ export class ContentAgent extends Agent<Env> {
     this.sql`CREATE TABLE IF NOT EXISTS ideas (id TEXT PRIMARY KEY,research_id TEXT,title TEXT NOT NULL,caption TEXT NOT NULL,status TEXT NOT NULL,planned_at TEXT,created_at TEXT NOT NULL)`;
     this.sql`CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY,status TEXT NOT NULL,info TEXT NOT NULL,created_at TEXT NOT NULL)`;
     this.sql`CREATE TABLE IF NOT EXISTS process_jobs (id TEXT PRIMARY KEY,source_id TEXT NOT NULL,mode TEXT NOT NULL,clip_count INTEGER NOT NULL,seconds INTEGER NOT NULL,status TEXT NOT NULL,lease TEXT,lease_until TEXT,detail TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL)`;
+    this.sql`CREATE TABLE IF NOT EXISTS pipeline_schedule (id TEXT PRIMARY KEY,job_id TEXT NOT NULL,clip_index INTEGER NOT NULL,scheduled_at TEXT NOT NULL UNIQUE,caption TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(job_id,clip_index))`;
     this.sql`CREATE TABLE IF NOT EXISTS media_clips (job_id TEXT NOT NULL,clip_index INTEGER NOT NULL,key TEXT NOT NULL,size INTEGER NOT NULL,uploaded_at TEXT NOT NULL,container_id TEXT,ig_media_id TEXT,publish_status TEXT NOT NULL DEFAULT 'stored',caption TEXT NOT NULL DEFAULT '',PRIMARY KEY(job_id,clip_index))`;
     this.sql`CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY,platform TEXT NOT NULL,external_id TEXT NOT NULL,reference_url TEXT NOT NULL,title TEXT NOT NULL,channel TEXT NOT NULL,thumbnail TEXT NOT NULL,kind TEXT NOT NULL,duration_seconds INTEGER,view_count INTEGER NOT NULL DEFAULT 0,usage_basis TEXT NOT NULL,media_url TEXT,media_status TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(platform,external_id))`;
   }
   dashboard(){
     this.init();
-    return {mediaClips:this.sql`SELECT job_id AS jobId,clip_index AS clipIndex,size,publish_status AS publishStatus,ig_media_id AS igMediaId,uploaded_at AS uploadedAt FROM media_clips ORDER BY uploaded_at DESC LIMIT 60`,processJobs:this.sql`SELECT id,source_id AS sourceId,mode,clip_count AS clipCount,seconds,status,detail,created_at AS createdAt,updated_at AS updatedAt FROM process_jobs ORDER BY created_at DESC LIMIT 50`,sources:this.sql`SELECT id,platform,reference_url AS referenceUrl,title,channel,thumbnail,kind,duration_seconds AS durationSeconds,view_count AS viewCount,usage_basis AS usageBasis,media_status AS mediaStatus,created_at AS createdAt FROM sources ORDER BY created_at DESC LIMIT 60`,research:this.sql`SELECT id,title,channel,url,thumbnail,published_at AS publishedAt,views,likes,comments,score FROM research ORDER BY score DESC LIMIT 40`,
+    return {pipelineQueue:this.sql`SELECT id,job_id AS jobId,clip_index AS clipIndex,scheduled_at AS scheduledAt,status,caption FROM pipeline_schedule ORDER BY scheduled_at DESC LIMIT 50`,mediaClips:this.sql`SELECT job_id AS jobId,clip_index AS clipIndex,size,publish_status AS publishStatus,ig_media_id AS igMediaId,uploaded_at AS uploadedAt FROM media_clips ORDER BY uploaded_at DESC LIMIT 60`,processJobs:this.sql`SELECT id,source_id AS sourceId,mode,clip_count AS clipCount,seconds,status,detail,created_at AS createdAt,updated_at AS updatedAt FROM process_jobs ORDER BY created_at DESC LIMIT 50`,sources:this.sql`SELECT id,platform,reference_url AS referenceUrl,title,channel,thumbnail,kind,duration_seconds AS durationSeconds,view_count AS viewCount,usage_basis AS usageBasis,media_status AS mediaStatus,created_at AS createdAt FROM sources ORDER BY created_at DESC LIMIT 60`,research:this.sql`SELECT id,title,channel,url,thumbnail,published_at AS publishedAt,views,likes,comments,score FROM research ORDER BY score DESC LIMIT 40`,
       ideas:this.sql`SELECT id,research_id AS researchId,title,caption,status,planned_at AS plannedAt,created_at AS createdAt FROM ideas ORDER BY created_at DESC LIMIT 100`,
       runs:this.sql`SELECT status,info,created_at AS createdAt FROM runs ORDER BY created_at DESC LIMIT 8`,
       configured:{youtube:Boolean(this.env.YOUTUBE_API_KEY),instagram:Boolean(this.env.IG_USER_ID),publisher:this.env.IG_PUBLISH_ENABLED==="true",videoEditor:true,storage:Boolean(this.env.MEDIA_BUCKET)},targetPerDay:10};
@@ -181,6 +184,35 @@ export class ContentAgent extends Agent<Env> {
     this.init();
     this.sql`UPDATE media_clips SET publish_status='published',ig_media_id=${mediaId} WHERE job_id=${id} AND clip_index=${index} AND publish_status='publishing'`;
     return {ok:true,status:"published",mediaId};
+  }
+
+  pipelineReport(day:string){
+    this.init();
+    if(!validDay(day))return {ok:false,error:"Date must be a valid YYYY-MM-DD date"};
+    const start=new Date(day+"T00:00:00+05:30"),end=new Date(start.getTime()+86400000);
+    const scheduled=this.sql`SELECT scheduled_at AS at FROM pipeline_schedule WHERE scheduled_at>=${start.toISOString()} AND scheduled_at<${end.toISOString()} AND status IN ('draft','ready','published')` as Array<{at:string}>;
+    const ideas=this.sql`SELECT planned_at AS at FROM ideas WHERE status='planned' AND planned_at>=${start.toISOString()} AND planned_at<${end.toISOString()}` as Array<{at:string}>;
+    const candidates=this.sql`SELECT m.job_id AS jobId,m.clip_index AS clipIndex,s.title AS title FROM media_clips m JOIN process_jobs j ON j.id=m.job_id JOIN sources s ON s.id=j.source_id WHERE m.publish_status='stored' AND s.usage_basis!='review-needed' AND NOT EXISTS (SELECT 1 FROM pipeline_schedule p WHERE p.job_id=m.job_id AND p.clip_index=m.clip_index) ORDER BY m.uploaded_at LIMIT 20` as Array<{jobId:string;clipIndex:number;title:string}>;
+    const runner=this.sql`SELECT count(*) AS count FROM process_jobs WHERE status IN ('claimed','rendered-local','failed')` as Array<{count:number}>;
+    const counts=this.sql`SELECT status,count(*) AS count FROM process_jobs GROUP BY status` as Array<{status:string;count:number}>;
+    const clips=this.sql`SELECT count(*) AS count FROM media_clips` as Array<{count:number}>;
+    const stages=readinessStages({youtube:Boolean(this.env.YOUTUBE_API_KEY),runnerConnected:runner[0].count>0,storage:Boolean(this.env.MEDIA_BUCKET),signing:Boolean(this.env.MEDIA_SIGNING_KEY),instagram:Boolean(this.env.IG_USER_ID&&this.env.IG_ACCESS_TOKEN&&this.env.IG_API_VERSION),publishingEnabled:igReady(this.env)});
+    const occupied=[...new Set([...scheduled.map(x=>x.at),...ideas.map(x=>x.at)])];
+    const plan=draftSlotPlan(day,occupied,candidates.length);
+    return {ok:true,day,stages,plan,candidates,inventory:{storedClips:clips[0].count,eligibleClips:candidates.length,scheduledDrafts:scheduled.length,ideasPlanned:ideas.length,processing:counts}};
+  }
+  draftPipeline(day:string){
+    const report=this.pipelineReport(day);
+    if(!report.ok||!report.plan?.ok)return {ok:false,error:"Invalid scheduling request"};
+    const now=new Date().toISOString();let created=0;
+    for(let i=0;i<report.plan.slots.length;i++){
+      const clip=report.candidates[i];if(!clip)break;
+      const id=crypto.randomUUID(),slot=report.plan.slots[i];
+      const caption=("GTA gaming highlight 🎮 "+clip.title+" #GTA6 #Gaming").slice(0,2200);
+      this.sql`INSERT INTO pipeline_schedule(id,job_id,clip_index,scheduled_at,caption,status,created_at) VALUES(${id},${clip.jobId},${clip.clipIndex},${slot},${caption},'draft',${now})`;
+      created++;
+    }
+    return {ok:true,created,missing:Math.max(0,report.plan.missing??0),status:"draft-only",note:"No Instagram API or publishing call occurred."};
   }
   addIdea(researchId:string){
     this.init();

@@ -1,7 +1,7 @@
 name: Validate Cloudflare Worker
 on:
   push:
-    branches: [main, "feat/media-storage-publishing-prep"]
+    branches: [main, "feat/pipeline-readiness-and-dry-run"]
   pull_request:
     branches: [main]
 permissions:

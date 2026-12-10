@@ -1,7 +1,7 @@
 name: Validate Cloudflare Worker
 on:
   push:
-    branches: [main, "feat/phase15-production-safety"]
+    branches: [main, "audit/live-readiness-regression-20261210"]
   pull_request:
     branches: [main]
 permissions:
@@ -34,6 +34,8 @@ jobs:
           FREE_PLAN_CONFIRMED=NO CLOUDFLARE_ACCOUNT_ID=95f6c026d8ce3c03f9044ad45ba4a4c9 node scripts/launch-readiness.mjs > /tmp/launch-audit.txt
           grep -q BLOCKED /tmp/launch-audit.txt
           grep -q "CLOUDFLARE_API_TOKEN" /tmp/launch-audit.txt
+      - name: Check live production without credentials or state changes
+        run: node scripts/live-public-smoke.mjs
       - name: Python unit tests and real FFmpeg video exports
         run: |
           python3 -m unittest discover -s processor -p 'test_*.py' -v

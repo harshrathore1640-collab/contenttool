@@ -2,6 +2,7 @@ import {FFmpeg} from "@ffmpeg/ffmpeg";
 import {fetchFile,toBlobURL} from "@ffmpeg/util";
 import {makeClipPlan,ffmpegArgs,validateSource} from "./clipPlan.js";
 import {validateUsage,verifyMp4Bytes,exportReport} from "./provenance.js";
+import {renderHookImage} from "./hookOverlay.js";
 const el=id=>document.getElementById(id);
 let ffmpeg=null,clipLinks=[],previewLink="",reportLink="";
 const say=s=>{el("status").textContent=s;};
@@ -44,11 +45,13 @@ el("export").addEventListener("click",async()=>{
   const input="input."+((file.name.split(".").pop()||"mp4").replace(/[^a-z0-9]/gi,"").slice(0,5)||"mp4");
   say("Loading local input into FFmpeg memory...");
   await engine.writeFile(input,await fetchFile(file));
+  const hookImage=el("hook").value.trim()?"hook.png":"";
   try{
+   if(hookImage){say("Preparing on-device opening text image...");await engine.writeFile(hookImage,await renderHookImage(el("hook").value));}
    for(let i=0;i<plan.length;i++){
     const out="clip_"+String(i+1).padStart(2,"0")+".mp4";
     say("Rendering clip "+(i+1)+" of "+plan.length+"...");
-    const exit=await engine.exec(ffmpegArgs(plan[i],input,out,el("hook").value));
+    const exit=await engine.exec(ffmpegArgs(plan[i],input,out,hookImage));
     if(exit!==0)throw Error("FFmpeg returned code "+exit+". Try a smaller clip or different video.");
     const bytes=await engine.readFile(out);
     verifyMp4Bytes(bytes);
@@ -65,7 +68,10 @@ el("export").addEventListener("click",async()=>{
    reportLink=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
    el("report").href=reportLink;el("report").hidden=false;
    say("Export complete. "+plan.length+" MP4 file(s) verified. Download clips and report; nothing was uploaded or published.");
-  } finally {await engine.deleteFile(input).catch(()=>{});}
+  } finally {
+    await engine.deleteFile(input).catch(()=>{});
+    if(hookImage)await engine.deleteFile(hookImage).catch(()=>{});
+   }
  }catch(error){say("Export failed: "+(error?.message||String(error)));}
  finally{btn.disabled=false;}
 });

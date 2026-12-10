@@ -62,3 +62,6 @@ Media source library; FFmpeg processing benchmark on a free or user-owned proces
 - Neither native FFmpeg nor arbitrary media downloads run in Cloudflare Workers Free.
 - Usage status must be set on sources before rendering. Public availability/credit is not by itself a reuse license.
 - See [processor/README.md](processor/README.md) for both commands and runner setup.
+
+## Phase 4 — motion-assisted gameplay highlights
+The long gameplay pipeline can now rank candidate time windows by sampled visual change using FFmpeg on the self-hosted processor (`--selection motion`, default). The output manifest records measured activity scores and clip timestamps. `--selection spread` is a deterministic fallback. This is *not* a learned virality prediction and does not yet perform speech transcription, semantic highlight understanding or Instagram publishing. The existing Shorts/Reels pipeline remains unchanged.

@@ -30,8 +30,10 @@ python processor/cli.py --mode long --url "https://www.youtube.com/watch?v=VIDEO
 
 Both pipelines output playable 1080x1920 H.264 MP4s, audio if available, and a JSON manifest of clip start times. Optional: `--music licensed.mp3`.
 
-Current long-video selection is *evenly distributed candidates*, not AI viral-moment detection. No automatic trend-audio library, subtitles, effects or Instagram publishing is implemented. Future scoring will replace the candidate selection. Platform retrieval can fail due to restrictions, changing sites, unavailable media, or rights. Do not use credentials or evasion to access private/restricted content.
+The long-video pipeline now selects **activity-ranked highlight candidates** using FFmpeg: grayscale samples at 2 frames/second are compared for scene movement, and high-activity, mostly non-overlapping 30-second windows are preferred. This is a free algorithmic signal, **not a trained model or guaranteed viral-moment predictor**. You can choose `--selection motion` (default) or `--selection spread` (previous evenly spaced behavior). No automatic trend-audio library, subtitles, effects or Instagram publishing is implemented. Future scoring will replace the candidate selection. Platform retrieval can fail due to restrictions, changing sites, unavailable media, or rights. Do not use credentials or evasion to access private/restricted content.
 
 ### Automated Cloudflare job coordination
 
 The Worker stores pending render jobs, and the processor runner can poll claimable jobs using the existing ADMIN_TOKEN. Jobs are not actually rendered on Cloudflare. This CLI processes one task directly on your own computer; the separate `worker_client.py` runner connects the Cloudflare job queue to local processing and reports the result.
+
+For example, `python processor/cli.py --mode long --file gameplay.mp4 --out exports --clips 5 --seconds 30 --selection motion`. The manifest includes selected timestamps and measured visual activity. Motion scoring does not yet understand voice, punchlines, HUD state or game objectives; these require future multimodal/transcript evaluation.

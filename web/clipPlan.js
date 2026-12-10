@@ -21,12 +21,15 @@ export function makeClipPlan({mode,duration,start=0,seconds=30,count=3}){
     start:Math.round((s+(total===1?0:(end-s)*i/(total-1)))*100)/100,duration:len
   }));
 }
-export function ffmpegArgs({start,duration},filename,output,hook=""){
-  const safeText=String(hook).trim().slice(0,64).replace(/[\\:'%,[\];]/g," ").replace(/[\r\n]/g," ");
-  const filters=["scale=540:960:force_original_aspect_ratio=increase","crop=540:960","fps=24","format=yuv420p"];
-  // Plain text only, never inserted as an arbitrary command or FFmpeg filter.
-  if(safeText)filters.push("drawtext=text='"+safeText+"':fontsize=31:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=10:x=(w-text_w)/2:y=55");
-  return ["-ss",String(start),"-i",filename,"-t",String(duration),"-vf",filters.join(","),
-    "-c:v","libx264","-preset","ultrafast","-crf","28","-pix_fmt","yuv420p",
+export function ffmpegArgs({start,duration},filename,output,hookImage=""){
+  // Browser FFmpeg cannot draw fonts with drawtext. Composite a canvas-generated PNG instead.
+  const videoFilters="scale=540:960:force_original_aspect_ratio=increase,crop=540:960,fps=24";
+  const args=["-ss",String(start),"-i",filename];
+  if(hookImage){
+    args.push("-i",hookImage,"-t",String(duration),
+      "-filter_complex","[0:v]"+videoFilters+",format=rgba[bg];[bg][1:v]overlay=0:0:shortest=0:repeatlast=1,format=yuv420p[v]",
+      "-map","[v]","-map","0:a?");
+  }else args.push("-t",String(duration),"-vf",videoFilters+",format=yuv420p");
+  return [...args,"-c:v","libx264","-preset","ultrafast","-crf","28","-pix_fmt","yuv420p",
     "-c:a","aac","-b:a","96k","-movflags","+faststart",output];
 }

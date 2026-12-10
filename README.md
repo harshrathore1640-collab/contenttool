@@ -7,7 +7,7 @@ Cloudflare-first starter project for discovering GTA 6 video research, ranking c
 - Real YouTube Data API search and video statistics (3 queries, max 10 recent videos per query; about 300 search quota units per run, plus low-cost statistics lookup).
 - Transparent research scoring from views/hour and engagement. This is not a prediction of virality.
 - Add ideas, draft captions, and save future publication times (planning does not post).
-- Cron-driven research twice daily, conditional on YouTube credentials.
+- Cron-driven research twice daily and automatic planning of up to 10 reference ideas per India-local day, conditional on YouTube credentials. Evening runs plan tomorrow; morning runs replenish today.
 - Admin-token-protected API and zero auto-publishing.
 - Responsive dark dashboard served by the Worker.
 
@@ -15,7 +15,7 @@ Cloudflare-first starter project for discovering GTA 6 video research, ranking c
 1. Install Node.js 22+, then `npm install`.
 2. Copy `.dev.vars.example` to `.dev.vars` and fill in `ADMIN_TOKEN` and `YOUTUBE_API_KEY`.
 3. `npm run dev`, open the local Worker URL and enter your admin token.
-4. `npm run check` validates types and `npx wrangler deploy --dry-run` checks bundling.
+4. `npm run test` validates date/slot logic, `npm run check` validates types, and `npx wrangler deploy --dry-run` checks bundling.
 
 ## Deploy (free services only)
 1. Confirm Cloudflare Workers Free and that no paid add-ons are enabled.
@@ -31,7 +31,7 @@ This repository does not automatically deploy from GitHub yet. The included GitH
 - `GET /api/dashboard` — protected state and integration readiness.
 - `POST /api/discover` — protected live YouTube research.
 - `POST /api/ideas` — JSON `{"researchId":"VIDEO_ID"}`.
-- `POST /api/plan` — JSON `{"id":"IDEA_ID","plannedAt":"2027-01-01T10:00:00+05:30","caption":"..."}`.
+- `POST /api/plan-day` — JSON `{"date":"2027-01-12"}`; fills up to ten free India-time slots from real saved research and existing ideas.\n- `POST /api/plan` — JSON `{"id":"IDEA_ID","plannedAt":"2027-01-01T10:00:00+05:30","caption":"..."}`.
 
 API endpoints require `Authorization: Bearer <ADMIN_TOKEN>`.
 

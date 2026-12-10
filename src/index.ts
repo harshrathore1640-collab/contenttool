@@ -1,6 +1,7 @@
 import { getAgentByName } from "agents";
 import { dashboardHtml } from "./ui";
 import { ContentAgent, type Env } from "./agent";
+import { indiaDate, nextIndiaDate } from "./planner";
 export { ContentAgent };
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
 function authorized(req:Request,env:Env){
@@ -36,6 +37,15 @@ export default {
   },
   async scheduled(_event:ScheduledController,env:Env,ctx:ExecutionContext){
     if(!env.YOUTUBE_API_KEY)return;
-    ctx.waitUntil((async()=>{const agent=await getAgentByName(env.ContentAgent,"default");await agent.discover();})());
+    ctx.waitUntil((async()=>{
+      const agent=await getAgentByName(env.ContentAgent,"default");
+      const researched=await agent.discover();
+      if(!researched.ok)return;
+      const scheduledAt=_event.scheduledTime||Date.now();
+      const today=indiaDate(scheduledAt);
+      const localHour=new Date(scheduledAt+330*60000).getUTCHours();
+      const planDate=localHour>=18?nextIndiaDate(today):today;
+      await agent.planDay(planDate);
+    })());
   }
 } satisfies ExportedHandler<Env>;

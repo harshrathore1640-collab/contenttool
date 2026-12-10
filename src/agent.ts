@@ -1,5 +1,6 @@
 import { Agent } from "agents";
-import { calculateScore, TOPICS, type ResearchItem } from "./score";
+import { calculateScore, TOPICS } from "./score";
+import { DAILY_TARGET, draftCaption, freePostingSlots, validDay } from "./planner";
 export type Env = {ContentAgent:DurableObjectNamespace<ContentAgent>;ADMIN_TOKEN?:string;YOUTUBE_API_KEY?:string};
 export class ContentAgent extends Agent<Env> {
   private init(){
@@ -78,26 +79,29 @@ export class ContentAgent extends Agent<Env> {
   }
   planDay(day:string){
     this.init();
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))return {ok:false,error:"Date must be YYYY-MM-DD"};
-    const start=new Date(day+"T00:00:00+05:30");
-    if(!Number.isFinite(start.getTime())||start.toISOString().slice(0,10)==="")return {ok:false,error:"Invalid date"};
-    if(start.getTime()+86400000<Date.now())return {ok:false,error:"Select today or a future day"};
-    const end=new Date(start.getTime()+86400000);
-    const occupied=this.sql`SELECT planned_at AS plannedAt FROM ideas WHERE status='planned' AND planned_at>=${start.toISOString()} AND planned_at<${end.toISOString()}` as Array<{plannedAt:string}>;
-    const times=["08:00","09:30","11:00","12:30","14:00","15:30","17:00","18:30","20:00","22:00"];
-    const blocked=new Set(occupied.map(x=>new Date(x.plannedAt).getTime()));
-    const free=times.map(time=>new Date(day+"T"+time+":00+05:30")).filter(x=>x.getTime()>Date.now()&&!blocked.has(x.getTime()));
-    const count=Math.min(free.length,Math.max(0,10-occupied.length));
-    const videos=this.sql`SELECT id,title FROM research WHERE id NOT IN (SELECT research_id FROM ideas WHERE research_id IS NOT NULL) ORDER BY score DESC LIMIT ${count}` as Array<{id:string;title:string}>;
-    const now=new Date().toISOString();let created=0;
-    for(let i=0;i<videos.length;i++){
-      const video=videos[i],id=crypto.randomUUID();
-      const hooks=["This GTA 6 detail deserves another look","What do you think about this GTA 6 moment?","GTA 6 fans are talking about this"];
-      const caption=hooks[i%hooks.length]+" 🎮\\n"+video.title+"\\n#GTA6 #GTAVI #RockstarGames #Gaming";
-      this.sql`INSERT INTO ideas(id,research_id,title,caption,status,planned_at,created_at) VALUES(${id},${video.id},${video.title},${caption},'planned',${free[i].toISOString()},${now})`;
+    if(!validDay(day))return {ok:false,error:"Date must be a real YYYY-MM-DD date"};
+    const dayStart=new Date(day+"T00:00:00+05:30");
+    const dayEnd=new Date(dayStart.getTime()+86400000);
+    if(dayEnd.getTime()<=Date.now())return {ok:false,error:"Select today or a future day"};
+    const occupied=this.sql`SELECT planned_at AS plannedAt FROM ideas WHERE status='planned' AND planned_at>=${dayStart.toISOString()} AND planned_at<${dayEnd.toISOString()}` as Array<{plannedAt:string}>;
+    const free=freePostingSlots(day,occupied.map(x=>x.plannedAt)).slice(0,Math.max(0,DAILY_TARGET-occupied.length));
+    const now=new Date().toISOString();
+    let created=0;
+    const existing=this.sql`SELECT id,title,caption FROM ideas WHERE status='idea' ORDER BY created_at ASC LIMIT ${free.length}` as Array<{id:string;title:string;caption:string}>;
+    for(const entry of existing){
+      const caption=entry.caption||draftCaption(entry.title,created);
+      this.sql`UPDATE ideas SET status='planned',planned_at=${free[created]},caption=${caption} WHERE id=${entry.id} AND status='idea'`;
       created++;
     }
-    return {ok:true,created,remaining:10-occupied.length-created,note:"Draft schedules created; publishing and video editing remain disconnected."};
+    const remaining=Math.max(0,free.length-created);
+    const newVideos=this.sql`SELECT id,title FROM research WHERE id NOT IN (SELECT research_id FROM ideas WHERE research_id IS NOT NULL) ORDER BY score DESC LIMIT ${remaining}` as Array<{id:string;title:string}>;
+    for(const video of newVideos){
+      const id=crypto.randomUUID();
+      const caption=draftCaption(video.title,created);
+      this.sql`INSERT INTO ideas(id,research_id,title,caption,status,planned_at,created_at) VALUES(${id},${video.id},${video.title},${caption},'planned',${free[created]},${now})`;
+      created++;
+    }
+    return {ok:true,created,plannedTotal:occupied.length+created,remaining:Math.max(0,DAILY_TARGET-occupied.length-created),note:"Draft posting plans only; videos are not edited or published."};
   }
 
 }

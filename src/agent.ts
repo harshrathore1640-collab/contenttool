@@ -169,9 +169,8 @@ export class ContentAgent extends Agent<Env> {
   }
   claimPublication(id:string,index:number){
     this.init();
-    this.sql`UPDATE media_clips SET publish_status='publishing' WHERE job_id=${id} AND clip_index=${index} AND publish_status='ready'`;
-    const rows=this.sql`SELECT job_id FROM media_clips WHERE job_id=${id} AND clip_index=${index} AND publish_status='publishing' LIMIT 1`;
-    return rows.length>0;
+    const claimed=this.sql`UPDATE media_clips SET publish_status='publishing' WHERE job_id=${id} AND clip_index=${index} AND publish_status='ready' RETURNING job_id`;
+    return claimed.length===1;
   }
   publicationReview(id:string,index:number){
     this.init();

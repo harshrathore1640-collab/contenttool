@@ -67,7 +67,7 @@ export class ContentAgent extends Agent<Env> {
     const accepted=["owned","licensed","creator-permitted","review-needed"] as const;
     if(!accepted.includes(usageBasis as SourceUsage))return {ok:false,error:"Invalid usage basis"};
     const id=ref.platform+":"+ref.externalId,now=new Date().toISOString();
-    const exists=this.sql\`SELECT id FROM sources WHERE id=\${id} LIMIT 1\`;
+    const exists=this.sql`SELECT id FROM sources WHERE id=${id} LIMIT 1`;
     if(exists.length)return {ok:false,error:"Source already in the library"};
     let title=titleOverride.trim().slice(0,240),channel="",thumbnail="",durationSeconds:number|null=null,views=0;
     if(ref.platform==="youtube"){
@@ -81,18 +81,18 @@ export class ContentAgent extends Agent<Env> {
       views=details.views;
     }else if(!title)return {ok:false,error:"Provide a title for manually added Instagram references"};
     const kind=classifyDuration(durationSeconds);
-    this.sql\`INSERT INTO sources(id,platform,external_id,reference_url,title,channel,thumbnail,kind,duration_seconds,view_count,usage_basis,media_url,media_status,created_at)
-      VALUES (\${id},\${ref.platform},\${ref.externalId},\${ref.url},\${title},\${channel},\${thumbnail},\${kind},\${durationSeconds},\${views},\${usageBasis},NULL,'reference-only',\${now})\`;
+    this.sql`INSERT INTO sources(id,platform,external_id,reference_url,title,channel,thumbnail,kind,duration_seconds,view_count,usage_basis,media_url,media_status,created_at)
+      VALUES (${id},${ref.platform},${ref.externalId},${ref.url},${title},${channel},${thumbnail},${kind},${durationSeconds},${views},${usageBasis},NULL,'reference-only',${now})`;
     return {ok:true,id,platform:ref.platform,kind,note:"Reference saved. No video has been downloaded."};
   }
   attachMedia(sourceId:string,mediaUrl:string){
     this.init();
-    const existing=this.sql\`SELECT usage_basis AS usageBasis FROM sources WHERE id=\${sourceId} LIMIT 1\` as Array<{usageBasis:string}>;
+    const existing=this.sql`SELECT usage_basis AS usageBasis FROM sources WHERE id=${sourceId} LIMIT 1` as Array<{usageBasis:string}>;
     if(!existing.length)return {ok:false,error:"Source not found"};
     if(existing[0].usageBasis==="review-needed")return {ok:false,error:"Confirm source usage before linking a processing file"};
     const url=normalizeMediaUrl(mediaUrl,this.env.MEDIA_HOSTS||"");
     if(!url)return {ok:false,error:"Media URL must use HTTPS and an exact hostname listed in MEDIA_HOSTS"};
-    this.sql\`UPDATE sources SET media_url=\${url},media_status='linked-unverified' WHERE id=\${sourceId}\`;
+    this.sql`UPDATE sources SET media_url=${url},media_status='linked-unverified' WHERE id=${sourceId}`;
     return {ok:true,note:"File location linked. Media bytes, type, accessibility and rights have NOT been independently verified."};
   }
   addIdea(researchId:string){

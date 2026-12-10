@@ -36,5 +36,11 @@ jobs:
           grep -q '"targetPerDay":10' /tmp/dashboard.json
           curl -fsS -H 'Authorization: Bearer ci-local-token' -H 'Content-Type: application/json' -d '{"date":"2027-02-30"}' http://127.0.0.1:8793/api/plan-day > /tmp/invalid.json
           grep -q '"ok":false' /tmp/invalid.json
+          curl -fsS -H 'Authorization: Bearer ci-local-token' -H 'Content-Type: application/json' -d '{"url":"https://www.instagram.com/reel/ABCdef12345/","title":"Test gameplay reference","usageBasis":"review-needed"}' http://127.0.0.1:8793/api/sources > /tmp/newsource.json
+          grep -q '"ok":true' /tmp/newsource.json
+          curl -fsS -H 'Authorization: Bearer ci-local-token' http://127.0.0.1:8793/api/dashboard > /tmp/sources.json
+          grep -q 'Test gameplay reference' /tmp/sources.json
+          curl -fsS -H 'Authorization: Bearer ci-local-token' -H 'Content-Type: application/json' -d '{"sourceId":"instagram:reel:ABCdef12345","mediaUrl":"https://example.org/demo.mp4"}' http://127.0.0.1:8793/api/sources/media > /tmp/blocked.json
+          grep -q '"ok":false' /tmp/blocked.json
           echo "Local Worker smoke tests passed"
 

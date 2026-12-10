@@ -104,8 +104,14 @@ export default {
         if(!clip||clip.status!=="ready"||!clip.containerId)return json({ok:false,error:"Container is not ready"},409);
         const status=await containerStatus(env,clip.containerId);
         if(status!=="FINISHED")return json({ok:false,error:"Instagram container not yet ready"},409);
-        const mediaId=await publishContainer(env,clip.containerId);
-        return json(await agent.publicationComplete(id,index,mediaId));
+        if(!await agent.claimPublication(id,index))return json({ok:false,error:"Another publish attempt is in progress"},409);
+        try{
+          const mediaId=await publishContainer(env,clip.containerId);
+          return json(await agent.publicationComplete(id,index,mediaId));
+        }catch(error){
+          await agent.publicationReview(id,index);
+          return json({ok:false,error:"Instagram publish outcome uncertain: check Meta manually before retrying",detail:error instanceof Error?error.message:"Unknown error"},502);
+        }
       }
       if(path==="/api/ideas"&&request.method==="POST"){
         const body=await request.json() as {researchId?:string};

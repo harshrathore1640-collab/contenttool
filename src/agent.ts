@@ -167,8 +167,20 @@ export class ContentAgent extends Agent<Env> {
     this.init();this.sql`UPDATE media_clips SET publish_status=${status} WHERE job_id=${id} AND clip_index=${index} AND publish_status IN ('processing','ready','error')`;
     return {ok:true,status};
   }
+  claimPublication(id:string,index:number){
+    this.init();
+    this.sql`UPDATE media_clips SET publish_status='publishing' WHERE job_id=${id} AND clip_index=${index} AND publish_status='ready'`;
+    const rows=this.sql`SELECT job_id FROM media_clips WHERE job_id=${id} AND clip_index=${index} AND publish_status='publishing' LIMIT 1`;
+    return rows.length>0;
+  }
+  publicationReview(id:string,index:number){
+    this.init();
+    this.sql`UPDATE media_clips SET publish_status='needs-review' WHERE job_id=${id} AND clip_index=${index} AND publish_status='publishing'`;
+    return {ok:false,status:"needs-review",error:"Meta API outcome requires manual reconciliation before retrying"};
+  }
   publicationComplete(id:string,index:number,mediaId:string){
-    this.init();this.sql`UPDATE media_clips SET publish_status='published',ig_media_id=${mediaId} WHERE job_id=${id} AND clip_index=${index} AND publish_status='ready'`;
+    this.init();
+    this.sql`UPDATE media_clips SET publish_status='published',ig_media_id=${mediaId} WHERE job_id=${id} AND clip_index=${index} AND publish_status='publishing'`;
     return {ok:true,status:"published",mediaId};
   }
   addIdea(researchId:string){

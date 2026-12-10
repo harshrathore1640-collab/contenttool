@@ -1,6 +1,7 @@
 """Local integration: authenticated MP4 PUT -> R2 object -> signed public media GET."""
 import json
 import os
+import subprocess
 import tempfile
 import urllib.request
 import urllib.error
@@ -22,7 +23,13 @@ queued=post("/api/process/create",{"sourceId":"instagram:reel:CIowned12345","mod
 assert queued["ok"],queued
 job=post("/api/process/claim",{})["job"]
 assert job["id"]==queued["id"]
-fake_mp4=b"synthetic-ci-file"+bytes(2000)
+with tempfile.TemporaryDirectory() as tmp:
+    mp4=Path(tmp)/"synthetic.mp4"
+    subprocess.run(["ffmpeg","-y","-hide_banner","-loglevel","error","-f","lavfi",
+                    "-i","testsrc2=size=160x90:rate=12","-t","1",
+                    "-c:v","libx264","-pix_fmt","yuv420p",str(mp4)],check=True)
+    fake_mp4=mp4.read_bytes()
+assert len(fake_mp4)>1024
 uploaded=json.loads(request("/api/media/"+job["id"]+"/1","PUT",fake_mp4,{"Authorization":"Bearer "+TOKEN,"Content-Type":"video/mp4","Content-Length":str(len(fake_mp4)),"X-Job-Lease":job["lease"]}))
 assert uploaded["ok"],uploaded
 preview=post("/api/publish/prepare",{"jobId":job["id"],"clipIndex":1,"caption":"Owned GTA gameplay test"})

@@ -1,7 +1,7 @@
 import { getAgentByName } from "agents";
 import { dashboardHtml } from "./ui";
 import { ContentAgent, type Env } from "./agent";
-import { indiaDate, nextIndiaDate } from "./planner";
+import { indiaDate } from "./planner";
 import {mediaKey,signMedia,verifyMedia,MAX_BYTES} from "./media";
 import {igReady,captionValid,createContainer,containerStatus,publishContainer} from "./publishing";
 export { ContentAgent };
@@ -163,16 +163,35 @@ export default {
     }catch(error){return json({error:error instanceof Error?error.message:"Internal error"},500);}
   },
   async scheduled(_event:ScheduledController,env:Env,ctx:ExecutionContext){
-    if(!env.YOUTUBE_API_KEY)return;
     ctx.waitUntil((async()=>{
       const agent=await getAgentByName(env.ContentAgent,"default");
-      const researched=await agent.discover();
-      if(!researched.ok)return;
-      const scheduledAt=_event.scheduledTime||Date.now();
-      const today=indiaDate(scheduledAt);
-      const localHour=new Date(scheduledAt+330*60000).getUTCHours();
-      const planDate=localHour>=18?nextIndiaDate(today):today;
-      await agent.planDay(planDate);
+      if(!igReady(env)||!env.MEDIA_BUCKET||!env.MEDIA_SIGNING_KEY||!env.PUBLIC_ORIGIN)return;
+      const now=new Date(_event.scheduledTime||Date.now());
+      await agent.draftPipeline(indiaDate(now.getTime()));
+      const due=await agent.duePublication(now.toISOString());
+      if(!due)return;
+      const {jobId:id,clipIndex:index,caption}=due;
+      const clip=await agent.clipInfo(id,index);
+      if(!clip||clip.usageBasis==="review-needed")return;
+      if(clip.status==="stored"){
+        const url=await signMedia(env.PUBLIC_ORIGIN,clip.key,env.MEDIA_SIGNING_KEY,Math.floor(Date.now()/1000)+48*3600);
+        const container=await createContainer(env,url,caption);
+        await agent.beginPublication(id,index,container,caption);
+        return;
+      }
+      if(!clip.containerId)return;
+      const status=await containerStatus(env,clip.containerId);
+      if(status!=="FINISHED"){
+        await agent.publicationStatus(id,index,status==="ERROR"||status==="EXPIRED"?"error":"processing");
+        return;
+      }
+      await agent.publicationStatus(id,index,"ready");
+      if(!await agent.claimPublication(id,index))return;
+      try{
+        const mediaId=await publishContainer(env,clip.containerId);
+        await agent.publicationComplete(id,index,mediaId);
+        await agent.syncPublishedSchedule(id,index);
+      }catch{await agent.publicationReview(id,index);}
     })());
   }
 } satisfies ExportedHandler<Env>;

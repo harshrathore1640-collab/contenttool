@@ -62,3 +62,14 @@ export async function lookupYouTubeDetails(videoId:string,key:string,fetcher:typ
   if(!item?.snippet)return null;
   return {title:item.snippet.title||"Untitled",channel:item.snippet.channelTitle||"Unknown",thumbnail:item.snippet.thumbnails?.medium?.url||"",publishedAt:item.snippet.publishedAt||"",durationSeconds:parseDurationSeconds(item.contentDetails?.duration||""),views:Number(item.statistics?.viewCount||0),likes:Number(item.statistics?.likeCount||0),comments:Number(item.statistics?.commentCount||0)};
 }
+
+export async function lookupYouTubeEmbed(videoId:string,fetcher:typeof fetch=fetch):Promise<{title:string;channel:string;thumbnail:string}|null>{
+  if(!YOUTUBE_ID.test(videoId))throw new Error("Invalid YouTube ID");
+  const url=new URL("https://www.youtube.com/oembed");
+  url.search=new URLSearchParams({url:"https://www.youtube.com/watch?v="+videoId,format:"json"}).toString();
+  const res=await fetcher(url);
+  if(!res.ok)return null;
+  const data=await res.json() as {title?:string;author_name?:string;thumbnail_url?:string};
+  if(!data.title)return null;
+  return {title:data.title,channel:data.author_name||"Unknown",thumbnail:data.thumbnail_url||""};
+}

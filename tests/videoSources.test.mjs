@@ -39,3 +39,11 @@ test("YouTube lookup uses official metadata API and duration without a download"
   assert.match(observed,/youtube\/v3\/videos/);
   assert.match(observed,/contentDetails/);
 });
+
+test("public YouTube oEmbed fallback works without API key and does not invent stats",async()=>{
+  const {lookupYouTubeEmbed}=await import("../src/videoSources.ts");
+  let observed="";
+  const fake=async url=>{observed=String(url);return {ok:true,json:async()=>({title:"A genuine video",author_name:"Creator",thumbnail_url:"https://i.ytimg.com/a.jpg"})}};
+  assert.deepEqual(await lookupYouTubeEmbed(ID,fake),{title:"A genuine video",channel:"Creator",thumbnail:"https://i.ytimg.com/a.jpg"});
+  assert.match(observed,/youtube.com\/oembed/);
+});

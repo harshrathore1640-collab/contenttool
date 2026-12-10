@@ -1,7 +1,7 @@
 import { Agent } from "agents";
 import { calculateScore, TOPICS } from "./score";
 import { DAILY_TARGET, draftCaption, freePostingSlots, validDay } from "./planner";
-import { parseVideoReference, normalizeMediaUrl, lookupYouTubeDetails, SEARCH_PROFILES, classifyDuration, type SourceUsage } from "./videoSources";
+import { parseVideoReference, normalizeMediaUrl, lookupYouTubeDetails, lookupYouTubeEmbed, SEARCH_PROFILES, classifyDuration, type SourceUsage } from "./videoSources";
 export type Env = {ContentAgent:DurableObjectNamespace<ContentAgent>;ADMIN_TOKEN?:string;YOUTUBE_API_KEY?:string;MEDIA_HOSTS?:string};
 export class ContentAgent extends Agent<Env> {
   private init(){
@@ -71,14 +71,16 @@ export class ContentAgent extends Agent<Env> {
     if(exists.length)return {ok:false,error:"Source already in the library"};
     let title=titleOverride.trim().slice(0,240),channel="",thumbnail="",durationSeconds:number|null=null,views=0;
     if(ref.platform==="youtube"){
-      if(!this.env.YOUTUBE_API_KEY)return {ok:false,error:"Configure YOUTUBE_API_KEY to import verified YouTube metadata"};
-      const details=await lookupYouTubeDetails(ref.externalId,this.env.YOUTUBE_API_KEY);
-      if(!details)return {ok:false,error:"Video not found via YouTube API"};
-      title=details.title.slice(0,240);
-      channel=details.channel;
-      thumbnail=details.thumbnail;
-      durationSeconds=details.durationSeconds;
-      views=details.views;
+      if(this.env.YOUTUBE_API_KEY){
+        const details=await lookupYouTubeDetails(ref.externalId,this.env.YOUTUBE_API_KEY);
+        if(!details)return {ok:false,error:"Video not found via YouTube API"};
+        title=details.title.slice(0,240);channel=details.channel;thumbnail=details.thumbnail;
+        durationSeconds=details.durationSeconds;views=details.views;
+      }else{
+        const preview=await lookupYouTubeEmbed(ref.externalId);
+        if(!preview)return {ok:false,error:"Public YouTube preview unavailable. Configure YOUTUBE_API_KEY for the Data API."};
+        title=preview.title.slice(0,240);channel=preview.channel;thumbnail=preview.thumbnail;
+      }
     }else if(!title)return {ok:false,error:"Provide a title for manually added Instagram references"};
     const kind=classifyDuration(durationSeconds);
     this.sql`INSERT INTO sources(id,platform,external_id,reference_url,title,channel,thumbnail,kind,duration_seconds,view_count,usage_basis,media_url,media_status,created_at)

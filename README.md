@@ -45,7 +45,7 @@ Media source library; FFmpeg processing benchmark on a free or user-owned proces
 
 ## Source connectors
 - YouTube source discovery now targets **short** and **long** videos separately via the official YouTube Data API. API search responses are metadata, never video bytes.
-- `POST /api/sources`: JSON `{"url":"https://www.youtube.com/watch?v=VIDEO_ID","usageBasis":"review-needed","title":""}`. For YouTube this fetches real details including video duration, views and title; for Instagram Reels this records a user-supplied reference and title, without unofficial scraping.
+- `POST /api/sources`: JSON `{"url":"https://www.youtube.com/watch?v=VIDEO_ID","usageBasis":"review-needed","title":""}`. With a YouTube API key this fetches real details including duration and views; without a key it uses YouTube public oEmbed metadata (title/channel/thumbnail only); for Instagram Reels this records a user-supplied reference and title, without unofficial scraping.
 - `POST /api/sources/media`: JSON `{"sourceId":"youtube:VIDEO_ID","mediaUrl":"https://your-media-host.example/video.mp4"}`. This registers an externally hosted file location only if the exact hostname is included in the comma-separated `MEDIA_HOSTS` Worker secret.
 - The file is marked **linked-unverified** until a separate video processor verifies the actual file bytes, playable format and eligibility. No source is downloaded, rendered or uploaded by this stage.
 - Source usage is logged as owner-supplied metadata (`owned`, `licensed`, `creator-permitted`, `review-needed`); it is not independently validated by the program.

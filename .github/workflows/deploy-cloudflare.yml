@@ -45,6 +45,8 @@ jobs:
           npm run test
           npm run check
           npx wrangler deploy --dry-run --outdir dist
+      - name: Read-only Cloudflare deployment preflight
+        run: node scripts/cloudflare-preflight.mjs
       - name: Deploy free-tier-compatible Worker and static assets
         run: npx wrangler deploy --config wrangler.jsonc
       - name: Configure protected dashboard access

@@ -32,3 +32,6 @@ This is intentionally not triggered automatically on GitHub push. Instagram publ
 ## Next phase
 
 Test encoding in a real browser against a permitted GTA gameplay video and resolve runtime issues. For fully unattended ten reels per day, an actual always-running FFmpeg runner remains necessary; a Cloudflare Worker and browser editor cannot provide native always-on processing at zero cost.
+
+## Phase 12: live deployment preflight (read-only)
+The manual GitHub deployment workflow runs `node scripts/cloudflare-preflight.mjs` after building and before deployment. It verifies Cloudflare API credentials can read Workers account settings, account-specific workers.dev subdomain and current script list; it does not change or pay for anything. The result explicitly reports `freeSubscriptionVerified: false`: Cloudflare's standard/default usage model **does not prove Workers Free billing**. The operator's Free-plan confirmation is required independently. The current ChatGPT Cloudflare connection has Workers permissions but NOT Cloudflare Billing Read permission, so it cannot verify the subscription. No reconnection of ChatGPT is required. The next deployment requires privately setting GitHub Actions secrets and verifying Workers Free through the dashboard. Never paste API keys into chat.

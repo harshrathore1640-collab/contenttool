@@ -7,6 +7,8 @@ assert(!/^[ \t]*(push|schedule|pull_request):/m.test(workflow),"Deploy must not 
 assert(workflow.includes("free_plan_verified == 'YES'"),"Require Free plan confirmation gate");
 assert(workflow.includes("refs/heads/main"),"Only main may deploy");
 assert(workflow.includes("CONTENTTOOL_ADMIN_TOKEN"),"Dashboard credential must be a secret");
+assert(workflow.includes("node scripts/cloudflare-preflight.mjs"),"Require read-only Cloudflare account preflight before deploy");
+assert(workflow.indexOf("node scripts/cloudflare-preflight.mjs")<workflow.indexOf("npx wrangler deploy --config wrangler.jsonc"),"Preflight must run before actual deployment");
 assert(!workflow.includes("IG_PUBLISH_ENABLED"),"Posting must not be activated by deploy");
 assert(!workflow.includes("wrangler r2"),"No R2 provisioning permitted");
 assert(!Object.hasOwn(config,"r2_buckets"),"Do not bind R2 on Free-only deploy");

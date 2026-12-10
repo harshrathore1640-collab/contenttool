@@ -1,4 +1,4 @@
-import {DAILY_TARGET,freePostingSlots,validDay} from "./planner";
+import {DAILY_TARGET,freePostingSlots,validDay} from "./planner.ts";
 export type State="ready"|"blocked"|"optional";
 export type Stage={key:string;label:string;status:State;reason:string};
 export type Setup={youtube:boolean;storage:boolean;signing:boolean;instagram:boolean;publishingEnabled:boolean;runnerConnected:boolean};

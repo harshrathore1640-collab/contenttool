@@ -20,7 +20,7 @@ test("Both browser video pipelines generate downloadable MP4s", async ({page})=>
   await expect.poll(()=>page.locator("#preview").evaluate(video=>video.readyState>=1 && Number.isFinite(video.duration)?video.duration:0),{timeout:15000}).toBeGreaterThan(0);
   await page.locator("#rightsConfirm").check();
   await page.locator("#seconds").fill("2");
-  await page.locator("#hook").fill("");
+  await page.locator("#hook").fill("GTA moment");
   await page.locator("#mode").selectOption("short");
   await page.locator("#export").click();
   await expect(page.locator("#status")).toContainText(/Export complete\.|Export failed:/,{timeout:120000});

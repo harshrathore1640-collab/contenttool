@@ -75,6 +75,15 @@ export default {
         await env.MEDIA_BUCKET.put(key,request.body,{httpMetadata:{contentType:"video/mp4"}});
         return json(await agent.uploadedClip(id,lease,index,key,size));
       }
+      const download=path.match(/^\/api\/clips\/([0-9a-f-]{36})\/([0-9]{1,2})\/download$/i);
+      if(download&&request.method==="GET"){
+        const clip=await agent.clipInfo(download[1],Number(download[2]));
+        if(!clip)return json({ok:false,error:"Clip not found"},404);
+        if(!env.MEDIA_BUCKET)return json({ok:false,error:"Media storage unavailable"},503);
+        const object=await env.MEDIA_BUCKET.get(clip.key);
+        if(!object)return json({ok:false,error:"MP4 not found"},404);
+        return new Response(object.body,{headers:{"Content-Type":"video/mp4","Content-Disposition":`attachment; filename="gta-${download[1]}-${download[2]}.mp4"`,"Content-Length":String(object.size),"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+      }
       if(path==="/api/publish/prepare"&&request.method==="POST"){
         const body=await request.json() as {jobId?:string;clipIndex?:number;caption?:string};
         const id=String(body.jobId||""),index=Number(body.clipIndex),caption=String(body.caption||"");

@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 from highlights import highlight_candidates
+from editor import decorate_clip, EditingError
 
 
 class ProcessingError(RuntimeError):
@@ -107,7 +108,9 @@ def render(source: Path, output: Path, start: float, length: float, has_audio: b
 
 def process_video(source: Path, output_dir: Path, mode: str, count: int = 1,
                   seconds: float = 30.0, music: Path | None = None,
-                  selection: str = "motion") -> dict:
+                  selection: str = "motion", captions: str = "off",
+                  hook: str = "", model_size: str = "tiny",
+                  language: str | None = None) -> dict:
     if mode not in {"short", "long"}:
         raise ProcessingError("Pipeline mode must be short or long")
     metadata = probe(source)
@@ -129,15 +132,32 @@ def process_video(source: Path, output_dir: Path, mode: str, count: int = 1,
             start_times = positions(metadata["duration"], seconds, count)
         effective_length = seconds
     output_dir.mkdir(parents=True, exist_ok=True)
+    if captions not in {"auto", "off"}:
+        raise ProcessingError("Captions must be auto or off")
     files: list[str] = []
+    edits: list[dict] = []
     for index, start in enumerate(start_times, 1):
         output = output_dir / f"{mode}_{index:02d}.mp4"
-        render(source, output, start, effective_length, metadata["has_audio"], music=music)
+        if hook or captions == "auto":
+            base = output_dir / f".{mode}_{index:02d}_raw.mp4"
+            try:
+                render(source, base, start, effective_length, metadata["has_audio"], music=music)
+                edit = decorate_clip(base, output, mode, index, captions=captions,
+                                     hook=hook, model_size=model_size, language=language)
+                edits.append(edit)
+            except EditingError as exc:
+                raise ProcessingError("Caption/hook rendering failed: " + str(exc)) from exc
+            finally:
+                base.unlink(missing_ok=True)
+        else:
+            render(source, output, start, effective_length, metadata["has_audio"], music=music)
+            edits.append({"file": str(output.resolve()), "captions": 0, "hook": ""})
         files.append(str(output.resolve()))
     manifest = {
         "selection": selection if mode == "long" else "short-edit",
         "candidate_activity": ranked if mode == "long" and selection == "motion" else [],
         "mode": mode, "source": str(source.resolve()),
+        "caption_mode": captions, "overlays": edits,
         "duration_seconds": round(metadata["duration"], 2),
         "clips": [{"file": p, "start_seconds": start, "length_seconds": round(effective_length, 2)}
                   for p, start in zip(files, start_times)],

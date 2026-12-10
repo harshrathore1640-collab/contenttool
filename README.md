@@ -65,3 +65,6 @@ Media source library; FFmpeg processing benchmark on a free or user-owned proces
 
 ## Phase 4 — motion-assisted gameplay highlights
 The long gameplay pipeline can now rank candidate time windows by sampled visual change using FFmpeg on the self-hosted processor (`--selection motion`, default). The output manifest records measured activity scores and clip timestamps. `--selection spread` is a deterministic fallback. This is *not* a learned virality prediction and does not yet perform speech transcription, semantic highlight understanding or Instagram publishing. The existing Shorts/Reels pipeline remains unchanged.
+
+## Phase 5 — AI editing (local only)
+Both Shorts/Reels and long gameplay pipelines now have optional automatic **faster-whisper CPU speech transcription**, short timed caption groups, animated ASS/libass burned-in subtitles and opening hooks. The Python CLI and worker runner default to `captions=auto` and `hook=auto`; the low-level engine defaults off for backwards compatibility. Install `processor/requirements-captions.txt` and FFmpeg/libass. Whisper models download to local cache on first use, without paid APIs. Clip manifests record overlays and transcription mode. No claim of virality, automatic music rights, cloud video storage or Instagram posting.

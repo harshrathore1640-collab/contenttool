@@ -37,3 +37,22 @@ The long-video pipeline now selects **activity-ranked highlight candidates** usi
 The Worker stores pending render jobs, and the processor runner can poll claimable jobs using the existing ADMIN_TOKEN. Jobs are not actually rendered on Cloudflare. This CLI processes one task directly on your own computer; the separate `worker_client.py` runner connects the Cloudflare job queue to local processing and reports the result.
 
 For example, `python processor/cli.py --mode long --file gameplay.mp4 --out exports --clips 5 --seconds 30 --selection motion`. The manifest includes selected timestamps and measured visual activity. Motion scoring does not yet understand voice, punchlines, HUD state or game objectives; these require future multimodal/transcript evaluation.
+
+### Phase 5 — automatic speech subtitles and animated opening hooks
+
+Both video modes support **local CPU speech transcription**, timed caption groups and a short on-screen hook. No paid AI API is used. Install the optional local model dependency:
+
+```bash
+pip install -r processor/requirements-captions.txt
+```
+
+The model is downloaded and cached on first use. Requires FFmpeg built with **libass** for hard-burned overlays.
+
+```bash
+python processor/cli.py --mode short --file ./short.mp4 --out ./exports/short --seconds 30 --captions auto --hook auto
+python processor/cli.py --mode long --file ./gameplay.mp4 --out ./exports/long --clips 5 --seconds 30 --captions auto --hook auto --selection motion
+```
+
+Use `--language en` or `--language hi` when known, or `--whisper-model base` for a larger CPU model. `--captions off --hook ""` produces an uncaptioned video with no hook; it is the backward-compatible engine default. The CLI defaults to captions and hooks **on**.
+
+The polling runner also defaults to captions and hooks on. Set `CONTENTTOOL_CAPTIONS=off` to disable model downloads. Subtitle transcription depends on actual speech; silence produces no fabricated captions. Transcription errors fail the render visibly rather than claiming success. Hook text is original generic text, not a factual claim about game footage. Background music remains an optional locally provided file; automated trending-music discovery is not implemented.

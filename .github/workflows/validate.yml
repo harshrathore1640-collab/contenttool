@@ -47,5 +47,21 @@ jobs:
           grep -q '"ok":false' /tmp/blocked.json
           curl -fsS -H 'Authorization: Bearer ci-local-token' -H 'Content-Type: application/json' -d '{"sourceId":"instagram:reel:ABCdef12345","mode":"short","clipCount":1,"seconds":30}' http://127.0.0.1:8793/api/process/create > /tmp/queue-denied.json
           grep -q '"ok":false' /tmp/queue-denied.json
+          curl -fsS -H 'Authorization: Bearer ci-local-token' -H 'Content-Type: application/json' -d '{"url":"https://www.instagram.com/reel/XYZdef12345/","title":"Owned test clip","usageBasis":"owned"}' http://127.0.0.1:8793/api/sources > /tmp/owned-source.json
+          grep -q '"ok":true' /tmp/owned-source.json
+          curl -fsS -H 'Authorization: Bearer ci-local-token' -H 'Content-Type: application/json' -d '{"sourceId":"instagram:reel:XYZdef12345","mode":"short","clipCount":1,"seconds":30}' http://127.0.0.1:8793/api/process/create > /tmp/queue-ok.json
+          grep -q '"status":"queued"' /tmp/queue-ok.json
+          curl -fsS -H 'Authorization: Bearer ci-local-token' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8793/api/process/claim > /tmp/claim.json
+          grep -q '"mode":"short"' /tmp/claim.json
+          grep -q '"lease"' /tmp/claim.json
+          python3 - <<'PY'
+          import json,urllib.request
+          job=json.load(open('/tmp/claim.json'))['job']
+          req=urllib.request.Request('http://127.0.0.1:8793/api/process/finish',
+              data=json.dumps({'id':job['id'],'lease':job['lease'],'ok':True,'detail':'Synthetic runner completed'}).encode(),
+              headers={'Authorization':'Bearer ci-local-token','Content-Type':'application/json'},method='POST')
+          result=json.load(urllib.request.urlopen(req))
+          assert result['status']=='rendered-local',result
+          PY
           echo "Local Worker smoke tests passed"
 

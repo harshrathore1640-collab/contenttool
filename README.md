@@ -51,3 +51,14 @@ Media source library; FFmpeg processing benchmark on a free or user-owned proces
 - Source usage is logged as owner-supplied metadata (`owned`, `licensed`, `creator-permitted`, `review-needed`); it is not independently validated by the program.
 - Unit tests include video URL parsing, YouTube metadata lookup with a mocked API, duration classification and rejection of insecure or unapproved media hosts.
 - YouTube `search.list` calls consume API quota; with two searches twice daily, discovery budgets approximately 400 search units daily, plus statistics lookups. Confirm the project's actual quota.
+
+## Dual video processing pipelines (free local rendering)
+
+- **Pipeline A — Shorts/Reels:** retrieve a supported publicly available video (or provide a local file); edit it to a vertical H.264 MP4.
+- **Pipeline B — long gameplay:** retrieve or supply a long video; extract multiple spaced 5–60 second vertical MP4 clip candidates.
+- Cloudflare stores processing jobs in its existing Durable Object; POST `/api/process/create` with `{"sourceId":"youtube:VIDEO_ID","mode":"long","clipCount":5,"seconds":30}`.
+- A self-hosted Python runner uses `/api/process/claim` and `/api/process/finish` to process jobs, with a lease to avoid duplicate claims.
+- Outputs stay on the runner and remain **rendered-local**. They are not available for Instagram API publication until a future storage/upload pipeline is built.
+- Neither native FFmpeg nor arbitrary media downloads run in Cloudflare Workers Free.
+- Usage status must be set on sources before rendering. Public availability/credit is not by itself a reuse license.
+- See [processor/README.md](processor/README.md) for both commands and runner setup.

@@ -1,0 +1,37 @@
+# Free local video processor: TWO pipelines
+
+Cloudflare Workers are the controller. This FFmpeg program runs on your own Linux/Windows PC or another no-fee computer; Cloudflare Workers Free does **not** execute native FFmpeg.
+
+Install Python 3.11+, FFmpeg and FFprobe, then optionally pip install -r processor/requirements.txt for supported public-page retrieval.
+
+### Pipeline A — download an existing Short/Reel and edit to 9:16
+
+Local file:
+```bash
+python processor/cli.py --mode short --file ./my-short.mp4 --out ./exports/short --seconds 30
+```
+
+Public YouTube Short or Instagram Reel page, when publicly accessible and downloadable under applicable rights/terms:
+```bash
+python processor/cli.py --mode short --url "https://www.youtube.com/shorts/VIDEO_ID" --allow-remote --out ./exports/short --seconds 30
+```
+
+### Pipeline B — download a long gameplay video and create multiple clips
+
+Local file:
+```bash
+python processor/cli.py --mode long --file ./gameplay.mp4 --out ./exports/highlights --clips 5 --seconds 30
+```
+
+Public video page:
+```bash
+python processor/cli.py --mode long --url "https://www.youtube.com/watch?v=VIDEO_ID" --allow-remote --out ./exports/highlights --clips 5 --seconds 30
+```
+
+Both pipelines output playable 1080x1920 H.264 MP4s, audio if available, and a JSON manifest of clip start times. Optional: `--music licensed.mp3`.
+
+Current long-video selection is *evenly distributed candidates*, not AI viral-moment detection. No automatic trend-audio library, subtitles, effects or Instagram publishing is implemented. Future scoring will replace the candidate selection. Platform retrieval can fail due to restrictions, changing sites, unavailable media, or rights. Do not use credentials or evasion to access private/restricted content.
+
+### Automated Cloudflare job coordination
+
+The Worker stores pending render jobs, and the processor runner can poll claimable jobs using the existing ADMIN_TOKEN. Jobs are not actually rendered on Cloudflare. This CLI processes one task directly on your own computer; the separate `worker_client.py` runner connects the Cloudflare job queue to local processing and reports the result.

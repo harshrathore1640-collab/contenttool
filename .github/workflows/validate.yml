@@ -1,7 +1,7 @@
 name: Validate Cloudflare Worker
 on:
   push:
-    branches: [main, "feat/cloudflare-agent-foundation", "feat/video-source-connectors"]
+    branches: [main, "feat/dual-video-processing-pipelines"]
   pull_request:
     branches: [main]
 permissions:
@@ -17,6 +17,9 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run test
+      - name: Python unit tests and real FFmpeg video exports
+        run: |
+          python3 -m unittest discover -s processor -p 'test_*.py' -v
       - run: npm run check
       - run: npx wrangler deploy --dry-run --outdir dist
       - name: Smoke-test local Worker and Durable Object
@@ -42,5 +45,7 @@ jobs:
           grep -q 'Test gameplay reference' /tmp/sources.json
           curl -fsS -H 'Authorization: Bearer ci-local-token' -H 'Content-Type: application/json' -d '{"sourceId":"instagram:reel:ABCdef12345","mediaUrl":"https://example.org/demo.mp4"}' http://127.0.0.1:8793/api/sources/media > /tmp/blocked.json
           grep -q '"ok":false' /tmp/blocked.json
+          curl -fsS -H 'Authorization: Bearer ci-local-token' -H 'Content-Type: application/json' -d '{"sourceId":"instagram:reel:ABCdef12345","mode":"short","clipCount":1,"seconds":30}' http://127.0.0.1:8793/api/process/create > /tmp/queue-denied.json
+          grep -q '"ok":false' /tmp/queue-denied.json
           echo "Local Worker smoke tests passed"
 

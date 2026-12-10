@@ -8,11 +8,12 @@ export class ContentAgent extends Agent<Env> {
     this.sql`CREATE TABLE IF NOT EXISTS research (id TEXT PRIMARY KEY,title TEXT NOT NULL,channel TEXT NOT NULL,url TEXT NOT NULL,thumbnail TEXT NOT NULL,published_at TEXT NOT NULL,views INTEGER NOT NULL,likes INTEGER NOT NULL,comments INTEGER NOT NULL,score INTEGER NOT NULL,seen_at TEXT NOT NULL)`;
     this.sql`CREATE TABLE IF NOT EXISTS ideas (id TEXT PRIMARY KEY,research_id TEXT,title TEXT NOT NULL,caption TEXT NOT NULL,status TEXT NOT NULL,planned_at TEXT,created_at TEXT NOT NULL)`;
     this.sql`CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY,status TEXT NOT NULL,info TEXT NOT NULL,created_at TEXT NOT NULL)`;
+    this.sql`CREATE TABLE IF NOT EXISTS process_jobs (id TEXT PRIMARY KEY,source_id TEXT NOT NULL,mode TEXT NOT NULL,clip_count INTEGER NOT NULL,seconds INTEGER NOT NULL,status TEXT NOT NULL,lease TEXT,lease_until TEXT,detail TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL)`;
     this.sql`CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY,platform TEXT NOT NULL,external_id TEXT NOT NULL,reference_url TEXT NOT NULL,title TEXT NOT NULL,channel TEXT NOT NULL,thumbnail TEXT NOT NULL,kind TEXT NOT NULL,duration_seconds INTEGER,view_count INTEGER NOT NULL DEFAULT 0,usage_basis TEXT NOT NULL,media_url TEXT,media_status TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(platform,external_id))`;
   }
   dashboard(){
     this.init();
-    return {sources:this.sql`SELECT id,platform,reference_url AS referenceUrl,title,channel,thumbnail,kind,duration_seconds AS durationSeconds,view_count AS viewCount,usage_basis AS usageBasis,media_status AS mediaStatus,created_at AS createdAt FROM sources ORDER BY created_at DESC LIMIT 60`,research:this.sql`SELECT id,title,channel,url,thumbnail,published_at AS publishedAt,views,likes,comments,score FROM research ORDER BY score DESC LIMIT 40`,
+    return {processJobs:this.sql`SELECT id,source_id AS sourceId,mode,clip_count AS clipCount,seconds,status,detail,created_at AS createdAt,updated_at AS updatedAt FROM process_jobs ORDER BY created_at DESC LIMIT 50`,sources:this.sql`SELECT id,platform,reference_url AS referenceUrl,title,channel,thumbnail,kind,duration_seconds AS durationSeconds,view_count AS viewCount,usage_basis AS usageBasis,media_status AS mediaStatus,created_at AS createdAt FROM sources ORDER BY created_at DESC LIMIT 60`,research:this.sql`SELECT id,title,channel,url,thumbnail,published_at AS publishedAt,views,likes,comments,score FROM research ORDER BY score DESC LIMIT 40`,
       ideas:this.sql`SELECT id,research_id AS researchId,title,caption,status,planned_at AS plannedAt,created_at AS createdAt FROM ideas ORDER BY created_at DESC LIMIT 100`,
       runs:this.sql`SELECT status,info,created_at AS createdAt FROM runs ORDER BY created_at DESC LIMIT 8`,
       configured:{youtube:Boolean(this.env.YOUTUBE_API_KEY),instagram:false,publisher:false,videoEditor:false},targetPerDay:10};
@@ -97,6 +98,45 @@ export class ContentAgent extends Agent<Env> {
     this.sql`UPDATE sources SET media_url=${url},media_status='linked-unverified' WHERE id=${sourceId}`;
     return {ok:true,note:"File location linked. Media bytes, type, accessibility and rights have NOT been independently verified."};
   }
+
+  createProcessingJob(sourceId:string,mode:string,clipCount:number,seconds:number){
+    this.init();
+    if(!["short","long"].includes(mode))return {ok:false,error:"Select short or long pipeline"};
+    if(!Number.isInteger(clipCount)||clipCount<1||clipCount>10)return {ok:false,error:"Clip count must be between 1 and 10"};
+    if(mode==="short"&&clipCount!==1)return {ok:false,error:"Shorts pipeline creates exactly one edited reel"};
+    if(!Number.isInteger(seconds)||seconds<5||seconds>60)return {ok:false,error:"Clip duration must be 5–60 seconds"};
+    const sources=this.sql`SELECT id,usage_basis AS usageBasis,kind FROM sources WHERE id=${sourceId} LIMIT 1` as Array<{id:string;usageBasis:string;kind:string}>;
+    const source=sources[0];
+    if(!source)return {ok:false,error:"Source not in library"};
+    if(source.usageBasis==="review-needed")return {ok:false,error:"Source usage must be confirmed before processing"};
+    if(mode==="long"&&source.kind==="short")return {ok:false,error:"Cannot run the long-video pipeline on a short source"};
+    if(mode==="short"&&source.kind==="long")return {ok:false,error:"Cannot run the Shorts pipeline on a confirmed long source"};
+    const pending=this.sql`SELECT count(*) AS total FROM process_jobs WHERE status IN ('queued','claimed')` as Array<{total:number}>;
+    if(pending[0].total>=30)return {ok:false,error:"Maximum 30 pending jobs allowed"};
+    const id=crypto.randomUUID(),now=new Date().toISOString();
+    this.sql`INSERT INTO process_jobs(id,source_id,mode,clip_count,seconds,status,created_at,updated_at) VALUES(${id},${sourceId},${mode},${clipCount},${seconds},'queued',${now},${now})`;
+    return {ok:true,id,status:"queued",note:"Queued for a self-hosted FFmpeg runner; Cloudflare itself will not render video."};
+  }
+  claimProcessingJob(){
+    this.init();
+    const now=new Date().toISOString();
+    this.sql`UPDATE process_jobs SET status='queued',lease=NULL,lease_until=NULL,detail='Previous lease expired; requeued',updated_at=${now} WHERE status='claimed' AND lease_until<${now}`;
+    const rows=this.sql`SELECT j.id,j.source_id AS sourceId,j.mode,j.clip_count AS clipCount,j.seconds,s.reference_url AS referenceUrl,s.usage_basis AS usageBasis FROM process_jobs j JOIN sources s ON s.id=j.source_id WHERE j.status='queued' ORDER BY j.created_at LIMIT 1` as Array<{id:string;sourceId:string;mode:string;clipCount:number;seconds:number;referenceUrl:string;usageBasis:string}>;
+    const job=rows[0];if(!job)return {ok:true,job:null};
+    if(job.usageBasis==="review-needed")return {ok:false,error:"Job source no longer eligible"};
+    const lease=crypto.randomUUID(),until=new Date(Date.now()+30*60*1000).toISOString();
+    this.sql`UPDATE process_jobs SET status='claimed',lease=${lease},lease_until=${until},updated_at=${now} WHERE id=${job.id} AND status='queued'`;
+    return {ok:true,job:{...job,lease,leaseUntil:until}};
+  }
+  finishProcessingJob(id:string,lease:string,ok:boolean,detail:string){
+    this.init();
+    if(!id||!lease||typeof ok!=="boolean")return {ok:false,error:"Missing job id, lease or result"};
+    const now=new Date().toISOString(),status=ok?"rendered-local":"failed";
+    this.sql`UPDATE process_jobs SET status=${status},lease=NULL,lease_until=NULL,detail=${detail.slice(0,300)},updated_at=${now} WHERE id=${id} AND lease=${lease} AND status='claimed' AND lease_until>=${now}`;
+    const rows=this.sql`SELECT id,status FROM process_jobs WHERE id=${id} AND status=${status} AND updated_at=${now} LIMIT 1`;
+    return rows.length?{ok:true,status}:{ok:false,error:"Lease invalid, expired, or job already completed"};
+  }
+
   addIdea(researchId:string){
     this.init();
     const rows=this.sql`SELECT id,title FROM research WHERE id=${researchId} LIMIT 1` as Array<{id:string;title:string}>;

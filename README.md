@@ -79,3 +79,6 @@ Both Shorts/Reels and long gameplay pipelines now have optional automatic **fast
 - **Real publishing disabled by default**. It requires Worker secrets `IG_USER_ID`, `IG_ACCESS_TOKEN`, `IG_API_VERSION` (for Meta Facebook Login) and explicit `IG_PUBLISH_ENABLED=true` when account authorization and permissions have been verified. The app does not set it for you.
 - API callers use the same protected `ADMIN_TOKEN`; do not share it. Instagram calls require a professional account and suitable publishing permissions.
 - No paid resource, R2 bucket, Instagram account, or publishing credential was created by this development commit.
+
+### Processor-to-storage upload
+Set `CONTENTTOOL_UPLOAD=true` on the self-hosted Python runner **only after** a free/eligible R2 bucket is explicitly configured and bound as `MEDIA_BUCKET`. The runner streams each MP4 with its authenticated short-lived processing lease, then reports completion. By default uploads are OFF and videos remain local. The R2 upload ceiling is 60 MB per clip. Upload is not a public publish action.

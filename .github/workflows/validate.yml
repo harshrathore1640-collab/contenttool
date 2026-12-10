@@ -20,6 +20,7 @@ jobs:
       - name: Python unit tests and real FFmpeg video exports
         run: |
           python3 -m unittest discover -s processor -p 'test_*.py' -v
+      - run: python3 -m py_compile processor/worker_client.py
       - run: npm run check
       - run: npx wrangler deploy --dry-run --outdir dist
       - name: Smoke-test local Worker and Durable Object

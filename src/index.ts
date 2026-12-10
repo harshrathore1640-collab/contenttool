@@ -46,6 +46,12 @@ export default {
       const agent=await getAgentByName(env.ContentAgent,"default");
       if(path==="/api/dashboard"&&request.method==="GET")return json(await agent.dashboard());
       if(path==="/api/discover"&&request.method==="POST")return json(await agent.discover());
+      if(path==="/api/batch"&&request.method==="POST"){
+        const body=await request.json() as {shorts?:unknown;longs?:unknown;usageBasis?:string};
+        const valid=(v:unknown):v is string[]=>Array.isArray(v)&&v.length<=5&&v.every(x=>typeof x==="string"&&x.length<=2048);
+        if(!valid(body.shorts)||!valid(body.longs))return json({ok:false,error:"Invalid batch links"},400);
+        return json(await agent.submitBatch(body.shorts,body.longs,String(body.usageBasis||"")));
+      }
       if(path==="/api/sources"&&request.method==="POST"){
         const body=await request.json() as {url?:string;usageBasis?:string;title?:string};
         return json(await agent.addSource(String(body.url||"").slice(0,2048),String(body.usageBasis||"review-needed"),String(body.title||"").slice(0,240)));

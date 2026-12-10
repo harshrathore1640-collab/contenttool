@@ -92,6 +92,33 @@ export class ContentAgent extends Agent<Env> {
       VALUES (${id},${ref.platform},${ref.externalId},${ref.url},${title},${channel},${thumbnail},${kind},${durationSeconds},${views},${usageBasis},NULL,'reference-only',${now})`;
     return {ok:true,id,platform:ref.platform,kind,note:"Reference saved. No video has been downloaded."};
   }
+  async submitBatch(shorts:string[],longs:string[],usageBasis:string){
+    this.init();
+    if(!["owned","licensed","creator-permitted"].includes(usageBasis))return {ok:false,error:"Choose a usage basis for this batch"};
+    if(shorts.length!==5||longs.length<1||longs.length>5)return {ok:false,error:"Submit five short links and one to five long links"};
+    const entries=[...shorts.map(url=>({url,mode:"short",count:1})),...longs.map((url,i)=>({url,mode:"long",count:Math.floor(5/longs.length)+(i<5%longs.length?1:0)}))];
+    const refs=entries.map(e=>parseVideoReference(e.url));
+    if(refs.some((r,i)=>!r||(entries[i].mode==="long"&&r.platform!=="youtube")))return {ok:false,error:"Invalid platform link; long videos must be YouTube links"};
+    const ids=refs.map(r=>r!.platform+":"+r!.externalId);
+    if(new Set(ids).size!==ids.length)return {ok:false,error:"Duplicate links in batch"};
+    const results=[];
+    for(let i=0;i<entries.length;i++){
+      const e=entries[i],id=ids[i],ref=refs[i]!;
+      try{
+        const existing=this.sql`SELECT id FROM sources WHERE id=${id} LIMIT 1`;
+        if(!existing.length){
+          const imported=await this.addSource(e.url,usageBasis,ref.platform==="instagram"?"Instagram Reel "+ref.externalId:"");
+          if(!imported.ok){results.push({url:e.url,ok:false,error:imported.error});continue;}
+        }
+        const pending=this.sql`SELECT id FROM process_jobs WHERE source_id=${id} AND mode=${e.mode} AND status IN ('queued','claimed') LIMIT 1` as Array<{id:string}>;
+        if(pending.length){results.push({url:e.url,ok:true,id:pending[0].id,reused:true});continue;}
+        const job=this.createProcessingJob(id,e.mode,e.count,30);
+        results.push({url:e.url,...job});
+      }catch{results.push({url:e.url,ok:false,error:"Source or queue request failed"});}
+    }
+    return {ok:results.every(r=>r.ok),results,target:10,note:"Jobs queued only; rendering and publishing require configured services."};
+  }
+
   attachMedia(sourceId:string,mediaUrl:string){
     this.init();
     const existing=this.sql`SELECT usage_basis AS usageBasis FROM sources WHERE id=${sourceId} LIMIT 1` as Array<{usageBasis:string}>;

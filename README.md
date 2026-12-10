@@ -1,6 +1,6 @@
 # ContentTool — GTA 6 Creator Research Agent
 
-Cloudflare-first starter project for discovering GTA 6 video research, ranking candidates, saving ideas and preparing schedules. **No video downloading, editing, Instagram posting, copyright clearance, or AI generation is implemented yet.** No fabricated analytics.
+Cloudflare-first GTA 6 research, draft scheduling, video-processing job control and optional browser-side video editor. Python/FFmpeg runs separately from Workers. Live hosting, storage, and Instagram publishing are not automatically enabled or deployed by these files.
 
 ## Included
 - Cloudflare Agents SDK Durable Object with persistent SQLite tables for research, ideas and run history.
@@ -96,3 +96,7 @@ Set `CONTENTTOOL_UPLOAD=true` on the self-hosted Python runner **only after** a 
 - Install with `npm install`; `npm run build:web` copies the FFmpeg worker and bundles the browser UI; `npm run dev` starts Wrangler. The FFmpeg core is fetched from a third-party CDN on first export, so browser connectivity is required. The code itself never sends selected video files to that CDN.
 - This is a practical manual browser-editing alternative, **not unattended 10-reels/day automation**. Running video encoding in an always-on background process would require a permitted external processor or a paid-capable server; Cloudflare Workers Free cannot run native FFmpeg.
 - Nothing has been deployed, no account subscription changed and no Instagram post created. Live deployment still requires a verified free-usage account, configuration of an admin secret and testing on the deployed endpoint.
+
+## Phase 9: gated Cloudflare Workers deployment
+
+A manual-only GitHub Actions workflow now prepares deployment to the existing Cloudflare account, with explicit Workers Free confirmation, protected ADMIN_TOKEN and live smoke tests. **The connected Cloudflare API does not expose subscription status, and no live Worker has been deployed as part of this phase.** See [docs/PHASE9-DEPLOY.md](docs/PHASE9-DEPLOY.md) for exact setup and limits.

@@ -1,7 +1,7 @@
 name: Validate Cloudflare Worker
 on:
   push:
-    branches: [main, "feat/cloudflare-browser-video-editor"]
+    branches: [main, "feat/phase9-manual-free-deploy"]
   pull_request:
     branches: [main]
 permissions:
@@ -25,6 +25,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run build:web
       - run: npm run test
+      - run: node --check scripts/deploy-smoke.mjs
+      - run: node scripts/check-deploy-gate.mjs
       - name: Python unit tests and real FFmpeg video exports
         run: |
           python3 -m unittest discover -s processor -p 'test_*.py' -v

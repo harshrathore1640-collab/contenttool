@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const workflow=readFileSync(".github/workflows/deploy-cloudflare.yml","utf8");
+const config=JSON.parse(readFileSync("wrangler.jsonc","utf8"));
+assert(workflow.includes("workflow_dispatch:"),"Deployment must be manual");
+assert(!/^[ \t]*(push|schedule|pull_request):/m.test(workflow),"Deploy must not run on push, schedule or PR");
+assert(workflow.includes("free_plan_verified == 'YES'"),"Require Free plan confirmation gate");
+assert(workflow.includes("refs/heads/main"),"Only main may deploy");
+assert(workflow.includes("CONTENTTOOL_ADMIN_TOKEN"),"Dashboard credential must be a secret");
+assert(!workflow.includes("IG_PUBLISH_ENABLED"),"Posting must not be activated by deploy");
+assert(!workflow.includes("wrangler r2"),"No R2 provisioning permitted");
+assert(!Object.hasOwn(config,"r2_buckets"),"Do not bind R2 on Free-only deploy");
+assert(!Object.hasOwn(config,"containers"),"No paid containers");
+assert.equal(config.name,"gta-contenttool");
+assert(config.durable_objects.bindings.some(x=>x.class_name==="ContentAgent"));
+assert(config.migrations.some(x=>x.new_sqlite_classes?.includes("ContentAgent")));
+console.log("Deployment guardrails validated: manual, Free-plan confirmation, main-only, no R2/containers/publishing.");

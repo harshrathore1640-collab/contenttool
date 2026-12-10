@@ -45,7 +45,7 @@ def process_job(job: dict, output_root: Path, allow_remote: bool) -> dict:
         raise ProcessingError("Runner not enabled for remote source retrieval")
     with TemporaryDirectory(prefix="gta-job-") as tmp:
         source = retrieve(media_url, Path(tmp))
-        return process_video(source, output_dir, mode, count, seconds)
+        return process_video(source, output_dir, mode, count, seconds, selection="motion")
 
 
 def main() -> int:

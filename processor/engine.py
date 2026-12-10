@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
+from highlights import highlight_candidates
 
 
 class ProcessingError(RuntimeError):
@@ -105,7 +106,8 @@ def render(source: Path, output: Path, start: float, length: float, has_audio: b
 
 
 def process_video(source: Path, output_dir: Path, mode: str, count: int = 1,
-                  seconds: float = 30.0, music: Path | None = None) -> dict:
+                  seconds: float = 30.0, music: Path | None = None,
+                  selection: str = "motion") -> dict:
     if mode not in {"short", "long"}:
         raise ProcessingError("Pipeline mode must be short or long")
     metadata = probe(source)
@@ -115,7 +117,16 @@ def process_video(source: Path, output_dir: Path, mode: str, count: int = 1,
         start_times = [0.0]
         effective_length = min(metadata["duration"], 60.0, seconds)
     else:
-        start_times = positions(metadata["duration"], seconds, count)
+        if selection not in {"motion", "spread"}:
+            raise ProcessingError("Selection must be motion or spread")
+        if selection == "motion":
+            try:
+                ranked = highlight_candidates(source, metadata["duration"], seconds, count)
+            except (RuntimeError, ValueError) as exc:
+                raise ProcessingError("Highlight detection failed: " + str(exc)) from exc
+            start_times = [candidate["start"] for candidate in ranked]
+        else:
+            start_times = positions(metadata["duration"], seconds, count)
         effective_length = seconds
     output_dir.mkdir(parents=True, exist_ok=True)
     files: list[str] = []
@@ -124,6 +135,8 @@ def process_video(source: Path, output_dir: Path, mode: str, count: int = 1,
         render(source, output, start, effective_length, metadata["has_audio"], music=music)
         files.append(str(output.resolve()))
     manifest = {
+        "selection": selection if mode == "long" else "short-edit",
+        "candidate_activity": ranked if mode == "long" and selection == "motion" else [],
         "mode": mode, "source": str(source.resolve()),
         "duration_seconds": round(metadata["duration"], 2),
         "clips": [{"file": p, "start_seconds": start, "length_seconds": round(effective_length, 2)}

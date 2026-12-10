@@ -1,7 +1,7 @@
 name: Validate Cloudflare Worker
 on:
   push:
-    branches: [main, "feat/phase12-deploy-preflight"]
+    branches: [main, "feat/phase13-launch-audit"]
   pull_request:
     branches: [main]
 permissions:
@@ -28,6 +28,12 @@ jobs:
       - run: node --check scripts/deploy-smoke.mjs
       - run: node scripts/check-deploy-gate.mjs
       - run: node --check scripts/cloudflare-preflight.mjs
+      - run: node --check scripts/launch-readiness.mjs
+      - name: Verify launch-audit CLI executes and produces blocked diagnostics
+        run: |
+          FREE_PLAN_CONFIRMED=NO CLOUDFLARE_ACCOUNT_ID=95f6c026d8ce3c03f9044ad45ba4a4c9 node scripts/launch-readiness.mjs > /tmp/launch-audit.txt
+          grep -q BLOCKED /tmp/launch-audit.txt
+          grep -q "CLOUDFLARE_API_TOKEN" /tmp/launch-audit.txt
       - name: Python unit tests and real FFmpeg video exports
         run: |
           python3 -m unittest discover -s processor -p 'test_*.py' -v

@@ -68,3 +68,14 @@ The long gameplay pipeline can now rank candidate time windows by sampled visual
 
 ## Phase 5 — AI editing (local only)
 Both Shorts/Reels and long gameplay pipelines now have optional automatic **faster-whisper CPU speech transcription**, short timed caption groups, animated ASS/libass burned-in subtitles and opening hooks. The Python CLI and worker runner default to `captions=auto` and `hook=auto`; the low-level engine defaults off for backwards compatibility. Install `processor/requirements-captions.txt` and FFmpeg/libass. Whisper models download to local cache on first use, without paid APIs. Clip manifests record overlays and transcription mode. No claim of virality, automatic music rights, cloud video storage or Instagram posting.
+
+## Phase 6 — Optional cloud media storage and Instagram publishing preparation
+
+- `MEDIA_BUCKET`: optional R2 binding (configure manually only after confirming your Cloudflare account can use it without paid activation). No bucket is provisioned by code. Leave this unset to keep storage disabled.
+- `MEDIA_SIGNING_KEY`: a long random Worker secret required for short-lived signed media links.
+- The self-hosted runner can PUT finished clips to `/api/media/{jobId}/{clipIndex}` using its job lease. Maximum clip upload size is 60MB.
+- Signed `/media/clips/{jobId}/{index}.mp4?expires=...&sig=...` links let Meta fetch media, and expire within 48 hours.
+- `POST /api/publish/prepare` returns preview only, `/api/publish/create` creates a Meta container, `/api/publish/check` checks readiness and `/api/publish/confirm` publishes when ready.
+- **Real publishing disabled by default**. It requires Worker secrets `IG_USER_ID`, `IG_ACCESS_TOKEN`, `IG_API_VERSION` (for Meta Facebook Login) and explicit `IG_PUBLISH_ENABLED=true` when account authorization and permissions have been verified. The app does not set it for you.
+- API callers use the same protected `ADMIN_TOKEN`; do not share it. Instagram calls require a professional account and suitable publishing permissions.
+- No paid resource, R2 bucket, Instagram account, or publishing credential was created by this development commit.

@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ContentTool | Free Browser Video Editor</title><style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;color:#edf0fb;background:#090d16}*{box-sizing:border-box}
+body{margin:0;min-height:100vh}.wrap{max-width:1130px;margin:auto;padding:32px 19px 70px}
+h1{font-size:33px;margin:14px 0 9px;letter-spacing:-1.1px}p{line-height:1.65;color:#a7b4cc}a{color:#b4a2ff}
+.row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(270px,1fr);gap:21px}.panel{background:#131a2a;border:1px solid #2a354d;border-radius:18px;padding:22px;margin-top:20px}
+h2{font-size:19px;margin:0 0 12px}.chip{display:inline-block;border:1px solid #374969;border-radius:30px;padding:7px 13px;color:#a6e8d1;font-size:12px}
+video{width:100%;max-height:460px;background:black;border-radius:11px;margin:15px 0}.field{width:100%;border-radius:9px;border:1px solid #445173;background:#0d1421;color:#fff;padding:12px;font:inherit;margin:6px 0 15px}
+label{display:block;font-size:13px;color:#b8c4db}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.btn{border:0;border-radius:10px;padding:12px 17px;background:#7558e8;color:#fff;font-weight:700;cursor:pointer}.btn:disabled{opacity:.45;cursor:wait}
+.alert{padding:14px;background:#222b3d;border-radius:10px;line-height:1.55;font-size:13px;margin-top:15px;color:#c0d0ea}.out{display:flex;justify-content:space-between;align-items:center;padding:13px;border-top:1px solid #364057}.out a{font-weight:700}.muted{font-size:13px;color:#96a5bd}
+@media(max-width:800px){.row{grid-template-columns:1fr}h1{font-size:26px}} </style></head><body><main class="wrap">
+<a href="/">← Back to ContentTool dashboard</a><p class="chip">Cloudflare-hosted · Processing runs on this browser · No paid render service</p>
+<h1>Two-Pipeline Video Editor</h1>
+<p>Use an existing YouTube Short/Instagram Reel file, or a long gameplay video. Convert local footage into vertical MP4 clips for review. Video files are processed on your device; this page does not retrieve private or restricted videos or publish to Instagram.</p>
+<div class="row"><section class="panel"><h2>Source video</h2>
+<label for="file">Choose a permitted local video (maximum 250 MB)</label><input class="field" id="file" type="file" accept="video/*">
+<video id="preview" controls playsinline preload="metadata"></video>
+<div class="alert" id="status" role="status" aria-live="polite">Choose a video to begin. Large files and older phones may exceed browser memory limits.</div>
+<h2 style="margin-top:23px">Exported MP4 files</h2><div id="outputs" class="muted">No clips exported yet.</div>
+</section><section class="panel"><h2>Editing settings</h2>
+<label for="mode">Pipeline</label><select class="field" id="mode"><option value="short">A — Edit existing Short/Reel</option><option value="long">B — Long gameplay → multiple clips</option></select>
+<div class="grid"><div><label for="start">Start (seconds)</label><input id="start" class="field" type="number" min="0" step=".1" value="0"></div><div><label for="seconds">Length (seconds)</label><input id="seconds" class="field" type="number" min="2" max="60" value="30"></div></div>
+<div id="countWrap"><label for="count">Number of clips (browser limit: 3)</label><input class="field" id="count" type="number" min="1" max="3" value="3"></div>
+<label for="hook">Opening text (optional, up to 64 characters)</label><input id="hook" class="field" maxlength="64" placeholder="GTA gameplay moment">
+<p class="muted">Output: 540×960 vertical H.264 MP4. Browser FFmpeg core is loaded only when you click Export. Speech transcription and automatic sourcing still require a separate processor.</p>
+<button class="btn" id="export">Load editor and export MP4</button>
+<p class="muted">Processing stops if you close this tab. This is not unattended 10-reels/day automation.</p></section></div></main>
+<script type="module" src="/editor/editor.js"></script></body></html>

@@ -82,3 +82,8 @@ Both Shorts/Reels and long gameplay pipelines now have optional automatic **fast
 
 ### Processor-to-storage upload
 Set `CONTENTTOOL_UPLOAD=true` on the self-hosted Python runner **only after** a free/eligible R2 bucket is explicitly configured and bound as `MEDIA_BUCKET`. The runner streams each MP4 with its authenticated short-lived processing lease, then reports completion. By default uploads are OFF and videos remain local. The R2 upload ceiling is 60 MB per clip. Upload is not a public publish action.
+
+## Phase 7 — Production readiness & real-video draft queue
+- `GET /api/pipeline/report?date=YYYY-MM-DD` reports configured services, actual uploaded clip inventory, runner activity, eligible clips and daily planning gaps. No secrets are returned.
+- `POST /api/pipeline/draft` with `{"date":"2027-02-05"}` assigns up to 10 India-time draft slots from real uploaded MP4 files with permitted usage status. It does not synthesize clips or send Meta API calls. Draft records are persisted and deduplicated.
+- The dashboard has readiness and draft queue controls. Live publishing and free-tier cloud infrastructure verification remain separate deployment gates.

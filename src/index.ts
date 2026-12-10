@@ -124,6 +124,14 @@ export default {
           return json({ok:false,error:"Instagram publish outcome uncertain: check Meta manually before retrying",detail:error instanceof Error?error.message:"Unknown error"},502);
         }
       }
+      if(path==="/api/pipeline/report"&&request.method==="GET"){
+        const date=new URL(request.url).searchParams.get("date")||"";
+        return json(await agent.pipelineReport(date));
+      }
+      if(path==="/api/pipeline/draft"&&request.method==="POST"){
+        const body=await request.json() as {date?:string};
+        return json(await agent.draftPipeline(String(body.date||"").slice(0,10)));
+      }
       if(path==="/api/ideas"&&request.method==="POST"){
         const body=await request.json() as {researchId?:string};
         return json(await agent.addIdea(String(body.researchId||"").slice(0,128)));

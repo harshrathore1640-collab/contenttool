@@ -212,7 +212,7 @@ export class ContentAgent extends Agent<Env> {
       this.sql`INSERT INTO pipeline_schedule(id,job_id,clip_index,scheduled_at,caption,status,created_at) VALUES(${id},${clip.jobId},${clip.clipIndex},${slot},${caption},'draft',${now})`;
       created++;
     }
-    return {ok:true,created,missing:Math.max(0,report.plan.missing),status:"draft-only",note:"No Instagram API or publishing call occurred."};
+    return {ok:true,created,missing:Math.max(0,report.plan.missing??0),status:"draft-only",note:"No Instagram API or publishing call occurred."};
   }
   addIdea(researchId:string){
     this.init();

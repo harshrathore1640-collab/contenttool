@@ -17,6 +17,22 @@ def request(path,method="GET",body=None,headers=None):
 def post(path,body):
     return json.loads(request(path,"POST",json.dumps(body).encode(),{"Authorization":"Bearer "+TOKEN,"Content-Type":"application/json"}))
 
+health=json.loads(request("/health"))
+assert health["publishingEnabled"] is False and health["adminConfigured"] is True,health
+assert health["storageConfigured"] is True,health
+
+def expect_denied(path,method="GET",payload=None,headers=None,expected=401):
+    try:
+        request(path,method,payload,headers or {})
+        raise AssertionError("Protected endpoint should not be accessible")
+    except urllib.error.HTTPError as exc:
+        assert exc.code==expected,(path,exc.code)
+
+expect_denied("/api/dashboard")
+expect_denied("/api/process/claim","POST",b"{}",{"Content-Type":"application/json"})
+expect_denied("/api/dashboard",headers={"Authorization":"Bearer bad-token"})
+expect_denied("/api/publish/create","POST",b"{}",{"Authorization":"Bearer "+TOKEN,"Content-Type":"application/json"},403)
+
 created=post("/api/sources",{"url":"https://www.instagram.com/reel/CIowned12345/","usageBasis":"owned","title":"CI owned video"})
 assert created["ok"],created
 queued=post("/api/process/create",{"sourceId":"instagram:reel:CIowned12345","mode":"short","clipCount":1,"seconds":30})

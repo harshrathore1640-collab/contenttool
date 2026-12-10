@@ -16,7 +16,7 @@ async function loadEngine(){
  say("Loading the free browser FFmpeg runtime. This can be a large initial download.");
  const engine=new FFmpeg();
  engine.on("log",({message})=>{if(message?.includes("time="))say(message.slice(-170));});
- const base="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
+ const base="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
  await engine.load({
   classWorkerURL:new URL("/editor/ffmpeg-worker.js",location.origin).href,
   coreURL:await toBlobURL(base+"/ffmpeg-core.js","text/javascript"),

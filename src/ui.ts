@@ -70,7 +70,7 @@ $("storageStatus").textContent=data.configured.storage?"Connected":"Unconfigured
 $("instagramStatus").textContent=data.configured.instagram?"Connected":"Unconfigured";
 $("publishingStatus").textContent=data.configured.publisher?"Enabled":"Disabled";
 $("mediaClips").className=clips.length?"":"empty";
-$("mediaClips").innerHTML=clips.length?clips.map(c=>'<div class="item"><div class="itembody"><b>Clip '+esc(c.clipIndex)+' · '+esc(c.jobId)+'</b><small>'+esc(c.publishStatus)+' · '+Math.round(Number(c.size)/1024)+' KB'+(c.igMediaId?' · Instagram ID '+esc(c.igMediaId):'')+'</small></div><button class="btn" data-prepare="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Preview</button><button class="btn" data-create-reel="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Create IG container</button><button class="btn" data-check-reel="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Check</button><button class="btn" data-confirm-reel="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Publish</button></div>').join(""):"No uploaded MP4s yet.";
+$("mediaClips").innerHTML=clips.length?clips.map(c=>'<div class="item"><div class="itembody"><b>Clip '+esc(c.clipIndex)+' · '+esc(c.jobId)+'</b><small>'+esc(c.publishStatus)+' · '+Math.round(Number(c.size)/1024)+' KB'+(c.igMediaId?' · Instagram ID '+esc(c.igMediaId):'')+'</small></div><button class="btn" data-prepare="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Preview</button><button class="btn" data-download="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Download MP4</button><button class="btn" data-create-reel="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Create IG container</button><button class="btn" data-check-reel="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Check</button><button class="btn" data-confirm-reel="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Publish</button></div>').join(""):"No uploaded MP4s yet.";
 const sources=data.sources||[];
 $("sources").className=sources.length?"":"empty";
 $("sources").innerHTML=sources.length?sources.map(x=>'<div class="item"><div class="itembody"><b>'+esc(x.title)+'</b><small>'+esc(x.platform)+' · '+esc(x.kind)+' · '+esc(x.usageBasis)+' · '+esc(x.mediaStatus)+' · <a href="'+esc(x.referenceUrl)+'" target="_blank" rel="noopener noreferrer">Original</a></small></div><button class="btn" data-media="'+esc(x.id)+'">Link file</button></div>').join(""):"No sources imported yet.";
@@ -111,6 +111,18 @@ $("autoPlan").onclick=async()=>{const today=new Date().toLocaleDateString("en-CA
 
 $("discover").onclick=async()=>{if($("discover").disabled){alertMsg("Configure Cloudflare secret YOUTUBE_API_KEY to enable live trend discovery.");return;}const button=$("discover");button.disabled=true;alertMsg("Researching YouTube...");try{const r=await api("/api/discover","POST");if(!r.ok)throw Error(r.error);await refresh();alertMsg("Discovery complete: "+r.found+" videos fetched.",true)}catch(e){alertMsg(e.message)}finally{button.disabled=false}};
 document.addEventListener("click",async e=>{
+ const download=e.target.closest("[data-download]");
+ if(download){
+  download.disabled=true;
+  try{
+   const id=download.dataset.download,index=download.dataset.clip;
+   const res=await fetch("/api/clips/"+encodeURIComponent(id)+"/"+encodeURIComponent(index)+"/download",{headers:{Authorization:"Bearer "+token}});
+   if(!res.ok){const out=await res.json();throw Error(out.error||"Download failed")}
+   const url=URL.createObjectURL(await res.blob());const a=document.createElement("a");a.href=url;a.download="gta-"+id+"-"+index+".mp4";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   alertMsg("MP4 download started.",true);
+  }catch(err){alertMsg(err.message)}finally{download.disabled=false}
+  return;
+ }
 const add=e.target.closest("[data-add]"),plan=e.target.closest("[data-plan]"),media=e.target.closest("[data-media]");
 const action=e.target.closest("[data-prepare],[data-create-reel],[data-check-reel],[data-confirm-reel]");
 if(action){

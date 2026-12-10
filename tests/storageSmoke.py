@@ -38,6 +38,14 @@ from urllib.parse import urlsplit
 signed=urlsplit(preview["videoUrl"])
 actual=request(signed.path+"?"+signed.query)
 assert actual==fake_mp4,(len(actual),len(fake_mp4))
+headers=urllib.request.Request(BASE+signed.path+"?"+signed.query,method="HEAD")
+with urllib.request.urlopen(headers,timeout=30) as response:
+    assert int(response.headers.get("Content-Length"))==len(fake_mp4)
+range_req=urllib.request.Request(BASE+signed.path+"?"+signed.query,headers={"Range":"bytes=0-99"})
+with urllib.request.urlopen(range_req,timeout=30) as response:
+    assert response.status==206
+    assert response.read()==fake_mp4[:100]
+
 try:
     request(signed.path+"?expires=9999999999&sig=bad")
     raise AssertionError("Unsigned media accessible")

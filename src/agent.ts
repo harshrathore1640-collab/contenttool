@@ -1,16 +1,18 @@
 import { Agent } from "agents";
 import { calculateScore, TOPICS } from "./score";
 import { DAILY_TARGET, draftCaption, freePostingSlots, validDay } from "./planner";
-export type Env = {ContentAgent:DurableObjectNamespace<ContentAgent>;ADMIN_TOKEN?:string;YOUTUBE_API_KEY?:string};
+import { parseVideoReference, normalizeMediaUrl, lookupYouTubeDetails, SEARCH_PROFILES, classifyDuration, type SourceUsage } from "./videoSources";
+export type Env = {ContentAgent:DurableObjectNamespace<ContentAgent>;ADMIN_TOKEN?:string;YOUTUBE_API_KEY?:string;MEDIA_HOSTS?:string};
 export class ContentAgent extends Agent<Env> {
   private init(){
     this.sql`CREATE TABLE IF NOT EXISTS research (id TEXT PRIMARY KEY,title TEXT NOT NULL,channel TEXT NOT NULL,url TEXT NOT NULL,thumbnail TEXT NOT NULL,published_at TEXT NOT NULL,views INTEGER NOT NULL,likes INTEGER NOT NULL,comments INTEGER NOT NULL,score INTEGER NOT NULL,seen_at TEXT NOT NULL)`;
     this.sql`CREATE TABLE IF NOT EXISTS ideas (id TEXT PRIMARY KEY,research_id TEXT,title TEXT NOT NULL,caption TEXT NOT NULL,status TEXT NOT NULL,planned_at TEXT,created_at TEXT NOT NULL)`;
     this.sql`CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY,status TEXT NOT NULL,info TEXT NOT NULL,created_at TEXT NOT NULL)`;
+    this.sql`CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY,platform TEXT NOT NULL,external_id TEXT NOT NULL,reference_url TEXT NOT NULL,title TEXT NOT NULL,channel TEXT NOT NULL,thumbnail TEXT NOT NULL,kind TEXT NOT NULL,duration_seconds INTEGER,view_count INTEGER NOT NULL DEFAULT 0,usage_basis TEXT NOT NULL,media_url TEXT,media_status TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(platform,external_id))`;
   }
   dashboard(){
     this.init();
-    return {research:this.sql`SELECT id,title,channel,url,thumbnail,published_at AS publishedAt,views,likes,comments,score FROM research ORDER BY score DESC LIMIT 40`,
+    return {sources:this.sql`SELECT id,platform,reference_url AS referenceUrl,title,channel,thumbnail,kind,duration_seconds AS durationSeconds,view_count AS viewCount,usage_basis AS usageBasis,media_status AS mediaStatus,created_at AS createdAt FROM sources ORDER BY created_at DESC LIMIT 60`,research:this.sql`SELECT id,title,channel,url,thumbnail,published_at AS publishedAt,views,likes,comments,score FROM research ORDER BY score DESC LIMIT 40`,
       ideas:this.sql`SELECT id,research_id AS researchId,title,caption,status,planned_at AS plannedAt,created_at AS createdAt FROM ideas ORDER BY created_at DESC LIMIT 100`,
       runs:this.sql`SELECT status,info,created_at AS createdAt FROM runs ORDER BY created_at DESC LIMIT 8`,
       configured:{youtube:Boolean(this.env.YOUTUBE_API_KEY),instagram:false,publisher:false,videoEditor:false},targetPerDay:10};
@@ -21,9 +23,9 @@ export class ContentAgent extends Agent<Env> {
     const key=this.env.YOUTUBE_API_KEY;
     try {
       const found=new Map<string,{id:string;title:string;channel:string;publishedAt:string;thumbnail:string}>();
-      for(const topic of TOPICS){
+      for(const profile of SEARCH_PROFILES){
         const q=new URL("https://www.googleapis.com/youtube/v3/search");
-        q.search=new URLSearchParams({part:"snippet",q:topic,type:"video",order:"date",publishedAfter:new Date(Date.now()-7*86400000).toISOString(),maxResults:"10",key}).toString();
+        q.search=new URLSearchParams({part:"snippet",q:profile.query,type:"video",videoDuration:profile.duration,order:"date",publishedAfter:new Date(Date.now()-7*86400000).toISOString(),maxResults:"10",key}).toString();
         const resp=await fetch(q);
         if(!resp.ok) throw new Error("YouTube search error HTTP "+resp.status);
         const json=await resp.json() as {items?:Array<{id?:{videoId?:string};snippet?:{title?:string;channelTitle?:string;publishedAt?:string;thumbnails?:{medium?:{url:string}}}}>};
@@ -56,6 +58,42 @@ export class ContentAgent extends Agent<Env> {
       this.sql`INSERT INTO runs(id,status,info,created_at) VALUES (${id},'error',${message},${now})`;
       return {ok:false,error:message};
     }
+  }
+
+  async addSource(referenceUrl:string,usageBasis:string,titleOverride:string){
+    this.init();
+    const ref=parseVideoReference(referenceUrl);
+    if(!ref)return {ok:false,error:"Only supported HTTPS YouTube or Instagram video links are accepted"};
+    const accepted=["owned","licensed","creator-permitted","review-needed"] as const;
+    if(!accepted.includes(usageBasis as SourceUsage))return {ok:false,error:"Invalid usage basis"};
+    const id=ref.platform+":"+ref.externalId,now=new Date().toISOString();
+    const exists=this.sql\`SELECT id FROM sources WHERE id=\${id} LIMIT 1\`;
+    if(exists.length)return {ok:false,error:"Source already in the library"};
+    let title=titleOverride.trim().slice(0,240),channel="",thumbnail="",durationSeconds:number|null=null,views=0;
+    if(ref.platform==="youtube"){
+      if(!this.env.YOUTUBE_API_KEY)return {ok:false,error:"Configure YOUTUBE_API_KEY to import verified YouTube metadata"};
+      const details=await lookupYouTubeDetails(ref.externalId,this.env.YOUTUBE_API_KEY);
+      if(!details)return {ok:false,error:"Video not found via YouTube API"};
+      title=details.title.slice(0,240);
+      channel=details.channel;
+      thumbnail=details.thumbnail;
+      durationSeconds=details.durationSeconds;
+      views=details.views;
+    }else if(!title)return {ok:false,error:"Provide a title for manually added Instagram references"};
+    const kind=classifyDuration(durationSeconds);
+    this.sql\`INSERT INTO sources(id,platform,external_id,reference_url,title,channel,thumbnail,kind,duration_seconds,view_count,usage_basis,media_url,media_status,created_at)
+      VALUES (\${id},\${ref.platform},\${ref.externalId},\${ref.url},\${title},\${channel},\${thumbnail},\${kind},\${durationSeconds},\${views},\${usageBasis},NULL,'reference-only',\${now})\`;
+    return {ok:true,id,platform:ref.platform,kind,note:"Reference saved. No video has been downloaded."};
+  }
+  attachMedia(sourceId:string,mediaUrl:string){
+    this.init();
+    const existing=this.sql\`SELECT usage_basis AS usageBasis FROM sources WHERE id=\${sourceId} LIMIT 1\` as Array<{usageBasis:string}>;
+    if(!existing.length)return {ok:false,error:"Source not found"};
+    if(existing[0].usageBasis==="review-needed")return {ok:false,error:"Confirm source usage before linking a processing file"};
+    const url=normalizeMediaUrl(mediaUrl,this.env.MEDIA_HOSTS||"");
+    if(!url)return {ok:false,error:"Media URL must use HTTPS and an exact hostname listed in MEDIA_HOSTS"};
+    this.sql\`UPDATE sources SET media_url=\${url},media_status='linked-unverified' WHERE id=\${sourceId}\`;
+    return {ok:true,note:"File location linked. Media bytes, type, accessibility and rights have NOT been independently verified."};
   }
   addIdea(researchId:string){
     this.init();

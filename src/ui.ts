@@ -15,6 +15,16 @@ export const dashboardHtml = `<!doctype html>
 <section class="stack"><section class="panel"><h2>Agent connections</h2><div class="desc">Live integration status</div><div class="stack"><div class="status"><span>YouTube Data API</span><b id="sYouTube" class="warning">Not configured</b></div><div class="status"><span>Persistent agent storage</span><b class="green">Cloudflare DO</b></div><div class="status"><span>Automated trend research</span><b class="green">Cron configured</b></div><div class="status"><span>Instagram publishing</span><b class="warning">Not connected</b></div><div class="status"><span>FFmpeg editor</span><b class="warning">Not connected</b></div></div></section>
 <section class="panel"><h2>Admin access</h2><div class="desc">Enter your Cloudflare Worker ADMIN_TOKEN. It stays in this browser tab.</div><input id="token" type="password" class="field" placeholder="Admin token" autocomplete="off"><button id="connect" class="btn primary">Connect dashboard</button><p class="tiny">Do not use this token on an untrusted device.</p></section>
 <section class="panel"><h2>Recent research runs</h2><div id="runs" class="empty">No research runs yet.</div></section></section></div>
+<div class="layout"><section class="panel"><h2>Video source library</h2>
+<div class="desc">Save real YouTube long videos, Shorts or Instagram references. YouTube information comes from the official API. A reference is not a downloaded file.</div>
+<div id="sources" class="empty">No video sources imported yet.</div></section>
+<section class="panel"><h2>Import a video source</h2><div class="desc">YouTube videos are looked up via the configured API; Instagram references require a title.</div>
+<label class="tiny" for="sourceUrl">YouTube or Instagram URL</label><input id="sourceUrl" class="field" type="url" placeholder="https://www.youtube.com/watch?v=..." maxlength="2048">
+<label class="tiny" for="sourceTitle">Title (Instagram only)</label><input id="sourceTitle" class="field" type="text" placeholder="Gameplay highlight" maxlength="240">
+<label class="tiny" for="sourceUsage">Source usage information</label>
+<select id="sourceUsage" class="field"><option value="review-needed">To review</option><option value="owned">My own recording</option><option value="licensed">Licensed media</option><option value="creator-permitted">Creator-permitted clip</option></select>
+<button id="importSource" class="btn primary">Import reference</button><p class="tiny">Direct media files can be linked only from hostnames you explicitly allow in MEDIA_HOSTS. Linking does not download, edit or publish anything.</p>
+</section></div>
 <div class="layout"><section class="panel"><h2>Content idea queue</h2><div class="desc">Save content concepts and plan publication times. Planning does not publish to Instagram.</div><div class="buttons" style="margin-bottom:16px"><button class="btn primary" id="autoPlan">✦ &nbsp; Plan up to 10 ideas for a day</button></div><div id="ideas" class="empty">No saved ideas yet. Use “Add idea” on a research result.</div></section>
 <section class="panel"><h2>Production settings</h2><div class="desc">Daily workflow target · India Standard Time</div><div class="stack"><div class="status"><span>Daily research checks</span><b>2</b></div><div class="status"><span>Draft planning / day</span><b>10</b></div><div class="status"><span>Publishing mode</span><b class="warning">Off</b></div><div class="status"><span>Auto-download</span><b class="warning">Off</b></div><div class="status"><span>Cloudflare paid services</span><b class="green">None enabled by app</b></div></div><div class="alert">Next phase: authorized footage import, editing benchmark and account-specific Instagram publishing.</div></section></div>
 </main></div>
@@ -30,6 +40,9 @@ const research=data.research||[],ideas=data.ideas||[];metric("mResearch",researc
 $("sYouTube").textContent=data.configured.youtube?"Connected":"Not configured";$("sYouTube").className=data.configured.youtube?"green":"warning";
 $("research").className=research.length?"":"empty";
 $("research").innerHTML=research.length?research.map(x=>'<div class="item"><img class="thumb" src="'+esc(x.thumbnail)+'" alt=""><div class="itembody"><b title="'+esc(x.title)+'">'+esc(x.title)+'</b><small>'+esc(x.channel)+' · '+Number(x.views).toLocaleString()+' views · <a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">View source</a></small></div><span class="score">'+x.score+'</span><button class="btn" data-add="'+esc(x.id)+'">+ Idea</button></div>').join(""):"No research results. Configure YouTube API and run discovery.";
+const sources=data.sources||[];
+$("sources").className=sources.length?"":"empty";
+$("sources").innerHTML=sources.length?sources.map(x=>'<div class="item"><div class="itembody"><b>'+esc(x.title)+'</b><small>'+esc(x.platform)+' · '+esc(x.kind)+' · '+esc(x.usageBasis)+' · '+esc(x.mediaStatus)+' · <a href="'+esc(x.referenceUrl)+'" target="_blank" rel="noopener noreferrer">Original</a></small></div><button class="btn" data-media="'+esc(x.id)+'">Link file</button></div>').join(""):"No sources imported yet.";
 $("ideas").className=ideas.length?"":"empty";
 $("ideas").innerHTML=ideas.length?ideas.map(x=>'<div class="item"><div class="itembody"><b>'+esc(x.title)+'</b><small>'+esc(x.status)+(x.plannedAt?' · '+new Date(x.plannedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'')+'</small></div><button class="btn" data-plan="'+esc(x.id)+'">Plan</button></div>').join(""):"No content ideas. Add ideas from the research feed.";
 $("runs").className=data.runs.length?"":"empty";$("runs").innerHTML=data.runs.length?data.runs.map(x=>'<div class="run">'+esc(x.status)+' · '+esc(x.info)+'<br><small>'+esc(x.createdAt)+'</small></div>').join(""):"No research runs yet.";
@@ -37,11 +50,18 @@ $("runs").className=data.runs.length?"":"empty";$("runs").innerHTML=data.runs.le
 async function refresh(){if(!token){alertMsg("Enter your admin token to connect.");return;}try{show(await api("/api/dashboard"));alertMsg("Dashboard connected. Research data shown only when fetched from the YouTube API.",true)}catch(e){alertMsg(e.message)}}
 $("connect").onclick=()=>{token=$("token").value.trim();sessionStorage.setItem("ct_admin",token);refresh()};
 $("reload").onclick=refresh;
+$("importSource").onclick=async()=>{
+ const button=$("importSource");button.disabled=true;
+ try{const r=await api("/api/sources","POST",{url:$("sourceUrl").value.trim(),title:$("sourceTitle").value.trim(),usageBasis:$("sourceUsage").value});if(!r.ok)throw Error(r.error);await refresh();alertMsg("Imported "+r.platform+" reference. "+r.note,true);$("sourceUrl").value="";$("sourceTitle").value=""}catch(e){alertMsg(e.message)}finally{button.disabled=false}
+};
+
 $("autoPlan").onclick=async()=>{const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});const day=prompt("Enter the posting date (YYYY-MM-DD, India time)",today);if(!day)return;try{const r=await api("/api/plan-day","POST",{date:day});if(!r.ok)throw Error(r.error);await refresh();alertMsg("Created "+r.created+" draft posting plans. "+r.remaining+" slots still unfilled. No reels have been published.",true)}catch(e){alertMsg(e.message)}};
 
 $("discover").onclick=async()=>{const button=$("discover");button.disabled=true;alertMsg("Researching YouTube...");try{const r=await api("/api/discover","POST");if(!r.ok)throw Error(r.error);await refresh();alertMsg("Discovery complete: "+r.found+" videos fetched.",true)}catch(e){alertMsg(e.message)}finally{button.disabled=false}};
 document.addEventListener("click",async e=>{
-const add=e.target.closest("[data-add]"),plan=e.target.closest("[data-plan]");
+const add=e.target.closest("[data-add]"),plan=e.target.closest("[data-plan]"),media=e.target.closest("[data-media]");
+if(media){const mediaUrl=prompt("Enter an HTTPS video file URL from a hostname configured in MEDIA_HOSTS");if(!mediaUrl)return;try{const r=await api("/api/sources/media","POST",{sourceId:media.dataset.media,mediaUrl});if(!r.ok)throw Error(r.error);await refresh();alertMsg(r.note,true)}catch(e){alertMsg(e.message)}}
+
 if(add){try{const r=await api("/api/ideas","POST",{researchId:add.dataset.add});if(!r.ok)throw Error(r.error);await refresh()}catch(e){alertMsg(e.message)}}
 if(plan){const plannedAt=prompt("Enter publication date/time in ISO 8601 format, e.g. 2026-12-15T18:00:00+05:30");if(!plannedAt)return;const caption=prompt("Draft caption (optional)")||"";try{const r=await api("/api/plan","POST",{id:plan.dataset.plan,plannedAt,caption});if(!r.ok)throw Error(r.error);await refresh();alertMsg(r.note,true)}catch(e){alertMsg(e.message)}}
 });

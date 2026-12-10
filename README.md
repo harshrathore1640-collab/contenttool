@@ -42,3 +42,12 @@ YouTube discovery uses official metadata only. Import/render/publishing should r
 
 ## Next phases
 Media source library; FFmpeg processing benchmark on a free or user-owned processor; Instagram OAuth and test publishing; reliable queue, backoff and quota-safe progress reporting; automated performance insights.
+
+## Source connectors
+- YouTube source discovery now targets **short** and **long** videos separately via the official YouTube Data API. API search responses are metadata, never video bytes.
+- `POST /api/sources`: JSON `{"url":"https://www.youtube.com/watch?v=VIDEO_ID","usageBasis":"review-needed","title":""}`. For YouTube this fetches real details including video duration, views and title; for Instagram Reels this records a user-supplied reference and title, without unofficial scraping.
+- `POST /api/sources/media`: JSON `{"sourceId":"youtube:VIDEO_ID","mediaUrl":"https://your-media-host.example/video.mp4"}`. This registers an externally hosted file location only if the exact hostname is included in the comma-separated `MEDIA_HOSTS` Worker secret.
+- The file is marked **linked-unverified** until a separate video processor verifies the actual file bytes, playable format and eligibility. No source is downloaded, rendered or uploaded by this stage.
+- Source usage is logged as owner-supplied metadata (`owned`, `licensed`, `creator-permitted`, `review-needed`); it is not independently validated by the program.
+- Unit tests include video URL parsing, YouTube metadata lookup with a mocked API, duration classification and rejection of insecure or unapproved media hosts.
+- YouTube `search.list` calls consume API quota; with two searches twice daily, discovery budgets approximately 400 search units daily, plus statistics lookups. Confirm the project's actual quota.

@@ -100,3 +100,6 @@ Set `CONTENTTOOL_UPLOAD=true` on the self-hosted Python runner **only after** a 
 ## Phase 9: gated Cloudflare Workers deployment
 
 A manual-only GitHub Actions workflow now prepares deployment to the existing Cloudflare account, with explicit Workers Free confirmation, protected ADMIN_TOKEN and live smoke tests. **The connected Cloudflare API does not expose subscription status, and no live Worker has been deployed as part of this phase.** See [docs/PHASE9-DEPLOY.md](docs/PHASE9-DEPLOY.md) for exact setup and limits.
+
+## Phase 10 — Real browser export test
+An end-to-end Playwright test now opens the Cloudflare-hosted editor in Chromium and generates actual H.264 MP4 exports for **both** the Short/Reel and long-video paths. It validates nonempty output blobs. FFmpeg.wasm uses the browser's CPU; the Worker never processes video. This test uses synthetic input clips, not footage obtained from YouTube/Instagram. Real platform downloading and unattended editing remain separate work.

@@ -1,7 +1,7 @@
 name: Validate Cloudflare Worker
 on:
   push:
-    branches: [main, "feat/phase9-manual-free-deploy"]
+    branches: [main, "feat/phase10-browser-render-e2e"]
   pull_request:
     branches: [main]
 permissions:
@@ -52,6 +52,20 @@ jobs:
           curl -fsS http://127.0.0.1:8799/editor/ffmpeg-worker.js > /tmp/editor-worker.js
           test -s /tmp/editor-worker.js
           echo "Cloudflare browser-editor assets served successfully"
+      - name: End-to-end browser encoding (Shorts and long clips)
+        run: |
+          npx playwright install --with-deps chromium
+          echo 'ADMIN_TOKEN=ci-local-token' > .dev.vars
+          npx wrangler dev --port 8799 > /tmp/editor-browser.log 2>&1 &
+          WORKER_PID=$!
+          trap 'kill "$WORKER_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8799/editor/ > /dev/null 2>&1; then READY=1; break; fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then cat /tmp/editor-browser.log; exit 1; fi
+          npm run test:browser
       - name: Local R2 file transfer and signed media smoke test
         run: |
           printf 'ADMIN_TOKEN=ci-local-token\nMEDIA_SIGNING_KEY=local-only-ci-secret-not-production\n' > .dev.vars

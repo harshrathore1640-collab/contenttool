@@ -24,7 +24,7 @@ Cloudflare-first starter project for discovering GTA 6 video research, ranking c
 4. Open the resulting workers.dev endpoint and `/health`.
 5. Run one manual discovery, confirm results, add an idea, and create a planned item.
 
-This repository does not automatically deploy from GitHub yet. The included GitHub Actions workflow validates the build without deploying or creating paid resources.
+This repository does not automatically deploy from GitHub yet. The GitHub Actions workflow validates date logic, TypeScript, the bundle, and a local Worker/Durable Object smoke test without deploying or creating paid resources.
 
 ## API endpoints
 - `GET /health` — availability, never returns secrets.

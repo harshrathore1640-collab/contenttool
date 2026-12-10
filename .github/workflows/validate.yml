@@ -19,3 +19,22 @@ jobs:
       - run: npm run test
       - run: npm run check
       - run: npx wrangler deploy --dry-run --outdir dist
+      - name: Smoke-test local Worker and Durable Object
+        run: |
+          echo 'ADMIN_TOKEN=ci-local-token' > .dev.vars
+          npx wrangler dev --port 8793 > /tmp/contenttool-worker.log 2>&1 &
+          WORKER_PID=$!
+          trap 'kill "$WORKER_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8793/health >/tmp/health.json 2>/dev/null; then READY=1; break; fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then cat /tmp/contenttool-worker.log; exit 1; fi
+          grep -q '"ok":true' /tmp/health.json
+          curl -fsS -H 'Authorization: Bearer ci-local-token' http://127.0.0.1:8793/api/dashboard > /tmp/dashboard.json
+          grep -q '"targetPerDay":10' /tmp/dashboard.json
+          curl -fsS -H 'Authorization: Bearer ci-local-token' -H 'Content-Type: application/json' -d '{"date":"2027-02-30"}' http://127.0.0.1:8793/api/plan-day > /tmp/invalid.json
+          grep -q '"ok":false' /tmp/invalid.json
+          echo "Local Worker smoke tests passed"
+

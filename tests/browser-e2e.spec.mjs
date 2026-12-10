@@ -11,18 +11,13 @@ test("Both browser video pipelines generate downloadable MP4s", async ({page})=>
  try{
   const source=join(home,"sample.mp4");
   execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i",
-   "testsrc2=size=160x90:rate=12","-t","7","-c:v","mpeg4",source],{timeout:30000});
+   "testsrc2=size=160x90:rate=12","-t","7","-c:v","libx264","-pix_fmt","yuv420p","-movflags","+faststart",source],{timeout:30000});
   page.on("pageerror",error=>console.log("BROWSER ERROR:",error.message));
  page.on("console",msg=>{if(msg.type()==="error")console.log("BROWSER CONSOLE:",msg.text());});
  await page.goto("http://127.0.0.1:8799/editor/",{waitUntil:"domcontentloaded"});
   await page.locator("#file").setInputFiles(source);
   await expect(page.locator("#status")).toContainText("Ready for local processing");
-  await page.locator("#preview").evaluate(async video=>{
-   if(!Number.isFinite(video.duration))await new Promise((resolve,reject)=>{
-     video.addEventListener("loadedmetadata",resolve,{once:true});
-     video.addEventListener("error",reject,{once:true});
-   });
-  });
+  await expect.poll(()=>page.locator("#preview").evaluate(video=>video.readyState>=1 && Number.isFinite(video.duration)?video.duration:0),{timeout:15000}).toBeGreaterThan(0);
   await page.locator("#seconds").fill("2");
   await page.locator("#hook").fill("");
   await page.locator("#mode").selectOption("short");

@@ -6,7 +6,7 @@ export function normalizeSourceReference(value,origin){
  if(origin==="local")return null;
  if(origin==="direct"){
   let u;try{u=new URL(raw)}catch{throw Error("Enter a valid direct HTTPS video file link.");}
-  if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||!/\\.(?:mp4|m4v|mov)$/i.test(u.pathname))throw Error("Invalid direct video file link.");
+  if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||![".mp4",".m4v",".mov"].some(ext=>u.pathname.toLowerCase().endsWith(ext)))throw Error("Invalid direct video file link.");
   return u.href;
  }
  if(!["youtube","instagram"].includes(origin))throw Error("Unknown media origin.");

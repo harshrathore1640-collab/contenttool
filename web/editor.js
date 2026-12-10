@@ -3,17 +3,77 @@ import {fetchFile,toBlobURL} from "@ffmpeg/util";
 import {makeClipPlan,ffmpegArgs,validateSource} from "./clipPlan.js";
 import {validateUsage,verifyMp4Bytes,exportReport} from "./provenance.js";
 import {renderHookImage} from "./hookOverlay.js";
+import {classifyLink,fetchDirectVideo} from "./sourceInput.js";
 const el=id=>document.getElementById(id);
-let ffmpeg=null,clipLinks=[],previewLink="",reportLink="";
+let ffmpeg=null,clipLinks=[],previewLink="",reportLink="",sourceFile=null,inputMethod="upload";
+function clearPreview(){
+ if(previewLink)URL.revokeObjectURL(previewLink);
+ previewLink="";sourceFile=null;el("preview").removeAttribute("src");el("preview").load();
+}
+function setSourceFile(file){
+ if(previewLink)URL.revokeObjectURL(previewLink);
+ sourceFile=file;
+ previewLink=URL.createObjectURL(file);
+ el("preview").src=previewLink;
+ say("Loaded "+file.name+". Ready for browser editing.");
+}
+function setInputMethod(next){
+ inputMethod=next;
+ el("localInput").hidden=next!=="upload";
+ el("linkInput").hidden=next!=="link";
+ el("uploadTab").classList.toggle("active",next==="upload");
+ el("linkTab").classList.toggle("active",next==="link");
+ el("uploadTab").setAttribute("aria-pressed",String(next==="upload"));
+ el("linkTab").setAttribute("aria-pressed",String(next==="link"));
+ clearPreview();
+ say(next==="upload"?"Choose a local video to edit.":"Paste an HTTPS video link, then choose Load link / queue video.");
+}
+el("uploadTab").addEventListener("click",()=>setInputMethod("upload"));
+el("linkTab").addEventListener("click",()=>setInputMethod("link"));
 const say=s=>{el("status").textContent=s;};
 el("mode").addEventListener("change",()=>{el("countWrap").hidden=el("mode").value==="short";});
 el("mode").dispatchEvent(new Event("change"));
 el("origin").addEventListener("change",()=>{el("sourceUrlWrap").hidden=el("origin").value==="local";});
 el("origin").dispatchEvent(new Event("change"));
-el("file").addEventListener("change",()=>{
- const file=el("file").files?.[0];
- if(previewLink)URL.revokeObjectURL(previewLink);
- if(file){previewLink=URL.createObjectURL(file);el("preview").src=previewLink;say("Loaded "+file.name+". Ready for local processing.");}
+el("file").addEventListener("change",()=>{const file=el("file").files?.[0];if(file)setSourceFile(file);else clearPreview();});
+async function queuePlatformLink(kind,normalized){
+ if(!el("rightsConfirm").checked)throw Error("Confirm you have permission to edit this footage.");
+ const token=sessionStorage.getItem("ct_admin")||"";
+ if(!token)throw Error("A processor job requires dashboard Admin access. First connect the dashboard with ADMIN_TOKEN.");
+ const basis=el("usageBasis").value;
+ const title=el("linkTitle").value.trim();
+ if(kind==="instagram"&&!title)throw Error("Enter a title for this Instagram Reel.");
+ const endpoint=async(path,body)=>{
+  const res=await fetch(path,{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const data=await res.json();if(!res.ok||!data.ok)throw Error(data.error||"The video processing request failed");
+  return data;
+ };
+ let source=await endpoint("/api/sources",{url:normalized,usageBasis:basis,title}).catch(error=>{
+  if(String(error.message).includes("already in the library"))throw Error("This link is already in the source library. Open the dashboard to queue it by Source ID.");
+  throw error;
+ });
+ const mode=el("mode").value;
+ const count=mode==="short"?1:Number(el("count").value);
+ const seconds=Number(el("seconds").value);
+ const job=await endpoint("/api/process/create",{sourceId:source.id,mode,clipCount:count,seconds});
+ say("Queued "+job.id+". No clip is available yet: a separate Python/FFmpeg processor must be connected and running. Cloud storage is also required for browser downloads from processor jobs.");
+}
+el("loadLink").addEventListener("click",async()=>{
+ const btn=el("loadLink");btn.disabled=true;
+ try{
+  const kind=classifyLink(el("videoLink").value);
+  if(kind.kind==="direct"){
+   const file=await fetchDirectVideo(kind.url,{onStatus:say});
+   setSourceFile(file);
+   el("origin").value="local";el("origin").dispatchEvent(new Event("change"));
+  }else{
+   clearPreview();
+   el("origin").value=kind.kind;el("origin").dispatchEvent(new Event("change"));
+   el("sourceUrl").value=kind.url;
+   await queuePlatformLink(kind.kind,kind.url);
+  }
+ }catch(error){say("Link error: "+(error?.message||String(error)));}
+ finally{btn.disabled=false;}
 });
 async function loadEngine(){
  if(ffmpeg)return ffmpeg;
@@ -31,7 +91,7 @@ async function loadEngine(){
 el("export").addEventListener("click",async()=>{
  const btn=el("export");btn.disabled=true;
  try{
-  const file=el("file").files?.[0],mode=el("mode").value;
+  const file=sourceFile,mode=el("mode").value;
   validateSource(file,mode);
   const provenance=validateUsage({origin:el("origin").value,reference:el("sourceUrl").value,usageBasis:el("usageBasis").value,confirmed:el("rightsConfirm").checked});
   const duration=el("preview").duration;

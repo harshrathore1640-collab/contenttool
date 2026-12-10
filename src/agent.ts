@@ -228,6 +228,15 @@ export class ContentAgent extends Agent<Env> {
     const plan=draftSlotPlan(day,occupied,candidates.length);
     return {ok:true,day,stages,plan,candidates,inventory:{storedClips:clips[0].count,eligibleClips:candidates.length,scheduledDrafts:scheduled.length,ideasPlanned:ideas.length,processing:counts}};
   }
+  duePublication(now:string){
+    this.init();
+    const rows=this.sql`SELECT p.job_id AS jobId,p.clip_index AS clipIndex,p.caption FROM pipeline_schedule p JOIN media_clips m ON m.job_id=p.job_id AND m.clip_index=p.clip_index WHERE p.scheduled_at<=${now} AND p.status='draft' AND m.publish_status IN ('stored','processing','ready') ORDER BY p.scheduled_at LIMIT 1` as Array<{jobId:string;clipIndex:number;caption:string}>;
+    return rows[0]||null;
+  }
+  syncPublishedSchedule(id:string,index:number){
+    this.init();
+    this.sql`UPDATE pipeline_schedule SET status='published' WHERE job_id=${id} AND clip_index=${index} AND EXISTS (SELECT 1 FROM media_clips WHERE job_id=${id} AND clip_index=${index} AND publish_status='published')`;
+  }
   draftPipeline(day:string){
     const report=this.pipelineReport(day);
     if(!report.ok||!report.plan?.ok)return {ok:false,error:"Invalid scheduling request"};

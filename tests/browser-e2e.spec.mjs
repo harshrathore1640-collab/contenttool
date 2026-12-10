@@ -3,6 +3,7 @@ import {execFileSync} from "node:child_process";
 import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {readFileSync} from "node:fs";
 
 test.setTimeout(220000);
 
@@ -15,8 +16,19 @@ test("Both browser video pipelines generate downloadable MP4s", async ({page})=>
   page.on("pageerror",error=>console.log("BROWSER ERROR:",error.message));
  page.on("console",msg=>{if(msg.type()==="error")console.log("BROWSER CONSOLE:",msg.text());});
  await page.goto("http://127.0.0.1:8799/editor/",{waitUntil:"domcontentloaded"});
+  await expect(page.locator("#uploadTab")).toBeVisible();
+  await page.locator("#linkTab").click();
+  await expect(page.locator("#videoLink")).toBeVisible();
+  await page.route("https://cdn.example.com/gta-test.mp4",route=>route.fulfill({status:200,headers:{"content-type":"video/mp4","access-control-allow-origin":"*"},body:readFileSync(source)}));
+  await page.locator("#videoLink").fill("https://cdn.example.com/gta-test.mp4");
+  await page.locator("#loadLink").click();
+  await expect(page.locator("#status")).toContainText("Ready for browser editing");
+  await expect.poll(()=>page.locator("#preview").evaluate(v=>v.duration),{timeout:15000}).toBeGreaterThan(0);
+  await expect(page.locator("#origin")).toHaveValue("direct");
+  await expect(page.locator("#sourceUrl")).toHaveValue("https://cdn.example.com/gta-test.mp4");
+  await page.locator("#uploadTab").click();
   await page.locator("#file").setInputFiles(source);
-  await expect(page.locator("#status")).toContainText("Ready for local processing");
+  await expect(page.locator("#status")).toContainText("Ready for browser editing");
   await expect.poll(()=>page.locator("#preview").evaluate(video=>video.readyState>=1 && Number.isFinite(video.duration)?video.duration:0),{timeout:15000}).toBeGreaterThan(0);
   await page.locator("#rightsConfirm").check();
   await page.locator("#seconds").fill("2");

@@ -6,21 +6,26 @@ h1{font-size:33px;margin:14px 0 9px;letter-spacing:-1.1px}p{line-height:1.65;col
 h2{font-size:19px;margin:0 0 12px}.chip{display:inline-block;border:1px solid #374969;border-radius:30px;padding:7px 13px;color:#a6e8d1;font-size:12px}
 video{width:100%;max-height:460px;background:black;border-radius:11px;margin:15px 0}.field{width:100%;border-radius:9px;border:1px solid #445173;background:#0d1421;color:#fff;padding:12px;font:inherit;margin:6px 0 15px}
 label{display:block;font-size:13px;color:#b8c4db}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.btn{border:0;border-radius:10px;padding:12px 17px;background:#7558e8;color:#fff;font-weight:700;cursor:pointer}.btn:disabled{opacity:.45;cursor:wait}
-.alert{padding:14px;background:#222b3d;border-radius:10px;line-height:1.55;font-size:13px;margin-top:15px;color:#c0d0ea}.out{display:flex;justify-content:space-between;align-items:center;padding:13px;border-top:1px solid #364057}.out a{font-weight:700}.muted{font-size:13px;color:#96a5bd}.rights{line-height:1.5;margin:10px 0 18px}.rights input{margin-right:8px}
+.alert{padding:14px;background:#222b3d;border-radius:10px;line-height:1.55;font-size:13px;margin-top:15px;color:#c0d0ea}.out{display:flex;justify-content:space-between;align-items:center;padding:13px;border-top:1px solid #364057}.out a{font-weight:700}.muted{font-size:13px;color:#96a5bd}.inputtabs{display:flex;gap:10px;margin:15px 0}.tab{flex:1;background:#19263d;color:#ced8ef;border:1px solid #3d4b66;border-radius:9px;padding:12px 7px;font:inherit;cursor:pointer}.tab.active{background:#7558e8;color:white;border-color:#927cef}.inputtabs button:focus-visible{outline:2px solid white;outline-offset:2px}.rights{line-height:1.5;margin:10px 0 18px}.rights input{margin-right:8px}
 @media(max-width:800px){.row{grid-template-columns:1fr}h1{font-size:26px}} </style></head><body><main class="wrap">
 <a href="/">← Back to ContentTool dashboard</a><p class="chip">Cloudflare-hosted · Processing runs on this browser · No paid render service</p>
 <h1>Two-Pipeline Video Editor</h1>
-<p>Use an existing YouTube Short/Instagram Reel file, or a long gameplay video. Convert local footage into vertical MP4 clips for review. Video files are processed on your device; this page does not retrieve private or restricted videos or publish to Instagram.</p>
+<p>Choose upload or link. Local files and directly accessible MP4 links can be edited in your browser. YouTube and Instagram page links use the processing queue and require a connected processor to generate and deliver clips.</p>
 <div class="row"><section class="panel"><h2>Source video</h2>
-<label for="file">Choose a permitted local video (maximum 250 MB)</label><input class="field" id="file" type="file" accept="video/*">
+<div class="inputtabs" role="group" aria-label="Video input method"><button class="tab active" id="uploadTab" type="button" aria-pressed="true">Upload from laptop</button><button class="tab" id="linkTab" type="button" aria-pressed="false">Paste video link</button></div>
+<div id="localInput"><label for="file">Choose a permitted video file (maximum 250 MB)</label><input class="field" id="file" type="file" accept="video/*"></div>
+<div id="linkInput" hidden><label for="videoLink">Link to a video</label><input class="field" id="videoLink" type="url" maxlength="2048" placeholder="https://example.com/gameplay.mp4 or https://youtube.com/watch?v=...">
+<label for="linkTitle">Video title (required for Instagram page links)</label><input class="field" id="linkTitle" maxlength="240" placeholder="My gameplay highlight">
+<p class="muted">Direct HTTPS MP4 files with browser CORS access can be loaded and edited immediately. YouTube/Instagram page links create a processor job; those sites do not expose editable video bytes through a normal browser URL. A self-hosted runner is required for platform-link jobs.</p>
+<button class="btn" type="button" id="loadLink">Load link / queue video</button></div>
 <video id="preview" controls playsinline preload="metadata"></video>
 <div class="alert" id="status" role="status" aria-live="polite">Choose a video to begin. Large files and older phones may exceed browser memory limits.</div>
 <h2 style="margin-top:23px">Exported MP4 files</h2><div id="outputs" class="muted">No clips exported yet.</div><p><a id="report" hidden download="contenttool-export-report.json">Download source & export report (JSON)</a></p>
 </section><section class="panel"><h2>Editing settings</h2>
 <h2>Original media & usage</h2>
 <label for="origin">Where does this footage come from?</label>
-<select class="field" id="origin"><option value="local">My local recording / file</option><option value="youtube">YouTube video or Short</option><option value="instagram">Instagram Reel</option></select>
-<div id="sourceUrlWrap" hidden><label for="sourceUrl">Original public video link (reference only)</label><input id="sourceUrl" class="field" type="url" maxlength="2048" placeholder="https://www.youtube.com/shorts/..."></div>
+<select class="field" id="origin"><option value="local">My local recording / file</option><option value="direct">Direct MP4 video link</option><option value="youtube">YouTube video or Short</option><option value="instagram">Instagram Reel</option></select>
+<div id="sourceUrlWrap" hidden><label for="sourceUrl">Original public video link (for source tracking)</label><input id="sourceUrl" class="field" type="url" maxlength="2048" placeholder="https://www.youtube.com/shorts/..."></div>
 <label for="usageBasis">Your permission to use this footage</label><select class="field" id="usageBasis"><option value="owned">I recorded / own this video</option><option value="licensed">I have a license to edit it</option><option value="creator-permitted">Creator gave permission to reuse it</option></select>
 <label class="rights"><input id="rightsConfirm" type="checkbox"> I confirm I have the necessary permission to edit this footage. A public link alone does not grant reuse rights.</label>
 <h2 style="margin-top:23px">Video pipeline</h2>
@@ -29,6 +34,6 @@ label{display:block;font-size:13px;color:#b8c4db}.grid{display:grid;grid-templat
 <div id="countWrap"><label for="count">Number of clips (browser limit: 3)</label><input class="field" id="count" type="number" min="1" max="3" value="3"></div>
 <label for="hook">Opening text (optional, up to 64 characters)</label><input id="hook" class="field" maxlength="64" placeholder="GTA gameplay moment">
 <p class="muted">Output: 540×960 vertical H.264 MP4. Browser FFmpeg core is loaded only when you click Export. Speech transcription and automatic sourcing still require a separate processor.</p>
-<button class="btn" id="export">Load editor and export MP4</button>
+<button class="btn" id="export">Export vertical MP4 clips</button>
 <p class="muted">Processing stops if you close this tab. This is not unattended 10-reels/day automation.</p></section></div></main>
 <script type="module" src="/editor/editor.js"></script></body></html>

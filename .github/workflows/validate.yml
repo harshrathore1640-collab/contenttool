@@ -1,7 +1,7 @@
 name: Validate Cloudflare Worker
 on:
   push:
-    branches: [main, "feat/pipeline-readiness-and-dry-run"]
+    branches: [main, "feat/cloudflare-browser-video-editor"]
   pull_request:
     branches: [main]
 permissions:
@@ -23,6 +23,7 @@ jobs:
           fi
           ffmpeg -version | head -n 1
       - run: npm install --no-audit --no-fund
+      - run: npm run build:web
       - run: npm run test
       - name: Python unit tests and real FFmpeg video exports
         run: |
@@ -30,6 +31,25 @@ jobs:
       - run: python3 -m py_compile processor/worker_client.py
       - run: npm run check
       - run: npx wrangler deploy --dry-run --outdir dist
+      - name: Verify browser editor static asset delivery
+        run: |
+          echo 'ADMIN_TOKEN=ci-local-token' > .dev.vars
+          npx wrangler dev --port 8799 > /tmp/editor-worker.log 2>&1 &
+          WORKER_PID=$!
+          trap 'kill "$WORKER_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8799/health > /dev/null 2>&1; then READY=1; break; fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then cat /tmp/editor-worker.log; exit 1; fi
+          curl -fsS http://127.0.0.1:8799/editor/ > /tmp/editor.html
+          grep -q 'Two-Pipeline Video Editor' /tmp/editor.html
+          curl -fsS http://127.0.0.1:8799/editor/editor.js > /tmp/editor.js
+          test -s /tmp/editor.js
+          curl -fsS http://127.0.0.1:8799/editor/ffmpeg-worker.js > /tmp/editor-worker.js
+          test -s /tmp/editor-worker.js
+          echo "Cloudflare browser-editor assets served successfully"
       - name: Local R2 file transfer and signed media smoke test
         run: |
           printf 'ADMIN_TOKEN=ci-local-token\nMEDIA_SIGNING_KEY=local-only-ci-secret-not-production\n' > .dev.vars

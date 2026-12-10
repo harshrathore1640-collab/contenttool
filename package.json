@@ -4,17 +4,21 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "npm run build:web && wrangler dev",
     "check": "tsc --noEmit",
-    "deploy": "wrangler deploy",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "deploy": "npm run build:web && wrangler deploy",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "build:web": "node scripts/build-web.mjs"
   },
   "dependencies": {
-    "agents": "latest"
+    "agents": "latest",
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@ffmpeg/util": "^0.12.2"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "latest",
     "typescript": "latest",
-    "wrangler": "latest"
+    "wrangler": "latest",
+    "esbuild": "^0.25.0"
   }
 }

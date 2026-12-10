@@ -87,3 +87,12 @@ Set `CONTENTTOOL_UPLOAD=true` on the self-hosted Python runner **only after** a 
 - `GET /api/pipeline/report?date=YYYY-MM-DD` reports configured services, actual uploaded clip inventory, runner activity, eligible clips and daily planning gaps. No secrets are returned.
 - `POST /api/pipeline/draft` with `{"date":"2027-02-05"}` assigns up to 10 India-time draft slots from real uploaded MP4 files with permitted usage status. It does not synthesize clips or send Meta API calls. Draft records are persisted and deduplicated.
 - The dashboard has readiness and draft queue controls. Live publishing and free-tier cloud infrastructure verification remain separate deployment gates.
+
+## Phase 8 — Cloudflare-hosted browser MP4 editor (no paid rendering service)
+- Cloudflare Workers Static Assets serves `/editor/`; the user chooses a **local** permitted video file to avoid CORS and platform-download restrictions.
+- **Pipeline A:** an existing Short/Reel file (up to 180 seconds) can be trimmed and vertically reframed.
+- **Pipeline B:** a long gameplay file can produce up to 3 manually spread clips in one browser session. This is not motion-based selection; the separate Python processor still supports motion ranking and AI captions.
+- FFmpeg.wasm runs **in the user's browser**, outputting local 540×960 H.264 MP4s (up to 250MB input; browsers may run out of memory sooner). It does not run in the Cloudflare Worker and does not upload the footage.
+- Install with `npm install`; `npm run build:web` copies the FFmpeg worker and bundles the browser UI; `npm run dev` starts Wrangler. The FFmpeg core is fetched from a third-party CDN on first export, so browser connectivity is required. The code itself never sends selected video files to that CDN.
+- This is a practical manual browser-editing alternative, **not unattended 10-reels/day automation**. Running video encoding in an always-on background process would require a permitted external processor or a paid-capable server; Cloudflare Workers Free cannot run native FFmpeg.
+- Nothing has been deployed, no account subscription changed and no Instagram post created. Live deployment still requires a verified free-usage account, configuration of an admin secret and testing on the deployed endpoint.

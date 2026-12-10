@@ -20,6 +20,14 @@ export default {
       const agent=await getAgentByName(env.ContentAgent,"default");
       if(path==="/api/dashboard"&&request.method==="GET")return json(await agent.dashboard());
       if(path==="/api/discover"&&request.method==="POST")return json(await agent.discover());
+      if(path==="/api/sources"&&request.method==="POST"){
+        const body=await request.json() as {url?:string;usageBasis?:string;title?:string};
+        return json(await agent.addSource(String(body.url||"").slice(0,2048),String(body.usageBasis||"review-needed"),String(body.title||"").slice(0,240)));
+      }
+      if(path==="/api/sources/media"&&request.method==="POST"){
+        const body=await request.json() as {sourceId?:string;mediaUrl?:string};
+        return json(await agent.attachMedia(String(body.sourceId||"").slice(0,128),String(body.mediaUrl||"").slice(0,4096)));
+      }
       if(path==="/api/ideas"&&request.method==="POST"){
         const body=await request.json() as {researchId?:string};
         return json(await agent.addIdea(String(body.researchId||"").slice(0,128)));

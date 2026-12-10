@@ -28,6 +28,15 @@ export default {
         const body=await request.json() as {sourceId?:string;mediaUrl?:string};
         return json(await agent.attachMedia(String(body.sourceId||"").slice(0,128),String(body.mediaUrl||"").slice(0,4096)));
       }
+      if(path==="/api/process/create"&&request.method==="POST"){
+        const body=await request.json() as {sourceId?:string;mode?:string;clipCount?:number;seconds?:number};
+        return json(await agent.createProcessingJob(String(body.sourceId||"").slice(0,128),String(body.mode||""),Number(body.clipCount),Number(body.seconds)));
+      }
+      if(path==="/api/process/claim"&&request.method==="POST")return json(await agent.claimProcessingJob());
+      if(path==="/api/process/finish"&&request.method==="POST"){
+        const body=await request.json() as {id?:string;lease?:string;ok?:boolean;detail?:string};
+        return json(await agent.finishProcessingJob(String(body.id||"").slice(0,128),String(body.lease||"").slice(0,128),body.ok===true,String(body.detail||"")));
+      }
       if(path==="/api/ideas"&&request.method==="POST"){
         const body=await request.json() as {researchId?:string};
         return json(await agent.addIdea(String(body.researchId||"").slice(0,128)));

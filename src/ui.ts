@@ -25,6 +25,13 @@ export const dashboardHtml = `<!doctype html>
 <select id="sourceUsage" class="field"><option value="review-needed">To review</option><option value="owned">My own recording</option><option value="licensed">Licensed media</option><option value="creator-permitted">Creator-permitted clip</option></select>
 <button id="importSource" class="btn primary">Import reference</button><p class="tiny">Direct media files can be linked only from hostnames you explicitly allow in MEDIA_HOSTS. Linking does not download, edit or publish anything.</p>
 </section></div>
+<div class="layout"><section class="panel"><h2>Two video pipelines</h2>
+<div class="desc">Select a source in your library, then queue an editing job. A separate free local FFmpeg runner will create vertical MP4s.</div>
+<div class="stack">
+<div class="panel"><h2>Pipeline A · Existing Shorts / Reels</h2><p class="tiny">Import an existing short video, crop it to 9:16 and export a new MP4.</p><label class="tiny">Source ID</label><input class="field" id="shortSource" placeholder="youtube:... or instagram:reel:..."><button id="queueShort" class="btn primary">Queue short-video edit</button></div>
+<div class="panel"><h2>Pipeline B · Long gameplay → clips</h2><p class="tiny">Use a long gameplay video to extract several 15–60 second clip candidates.</p><label class="tiny">Source ID</label><input class="field" id="longSource" placeholder="youtube:..."><label class="tiny">Number of clips (1–10)</label><input class="field" id="longCount" type="number" min="1" max="10" value="5"><button id="queueLong" class="btn primary">Queue long-video clipping</button></div>
+</div></section>
+<section class="panel"><h2>FFmpeg processing queue</h2><div class="desc">Queued / claimed / rendered-local / failed. “Rendered-local” is not published to Instagram.</div><div id="processJobs" class="empty">No render jobs yet.</div></section></div>
 <div class="layout"><section class="panel"><h2>Content idea queue</h2><div class="desc">Save content concepts and plan publication times. Planning does not publish to Instagram.</div><div class="buttons" style="margin-bottom:16px"><button class="btn primary" id="autoPlan">✦ &nbsp; Plan up to 10 ideas for a day</button></div><div id="ideas" class="empty">No saved ideas yet. Use “Add idea” on a research result.</div></section>
 <section class="panel"><h2>Production settings</h2><div class="desc">Daily workflow target · India Standard Time</div><div class="stack"><div class="status"><span>Daily research checks</span><b>2</b></div><div class="status"><span>Draft planning / day</span><b>10</b></div><div class="status"><span>Publishing mode</span><b class="warning">Off</b></div><div class="status"><span>Auto-download</span><b class="warning">Off</b></div><div class="status"><span>Cloudflare paid services</span><b class="green">None enabled by app</b></div></div><div class="alert">Next phase: authorized footage import, editing benchmark and account-specific Instagram publishing.</div></section></div>
 </main></div>
@@ -40,6 +47,8 @@ const research=data.research||[],ideas=data.ideas||[];metric("mResearch",researc
 $("sYouTube").textContent=data.configured.youtube?"Connected":"Not configured";$("sYouTube").className=data.configured.youtube?"green":"warning";
 $("research").className=research.length?"":"empty";
 $("research").innerHTML=research.length?research.map(x=>'<div class="item"><img class="thumb" src="'+esc(x.thumbnail)+'" alt=""><div class="itembody"><b title="'+esc(x.title)+'">'+esc(x.title)+'</b><small>'+esc(x.channel)+' · '+Number(x.views).toLocaleString()+' views · <a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">View source</a></small></div><span class="score">'+x.score+'</span><button class="btn" data-add="'+esc(x.id)+'">+ Idea</button></div>').join(""):"No research results. Configure YouTube API and run discovery.";
+const jobs=data.processJobs||[];$("processJobs").className=jobs.length?"":"empty";
+$("processJobs").innerHTML=jobs.length?jobs.map(j=>'<div class="item"><div class="itembody"><b>'+esc(j.mode==="short"?"Short/Reel edit":"Long video → "+j.clipCount+" clips")+'</b><small>'+esc(j.sourceId)+' · '+esc(j.status)+'</small><small> '+esc(j.detail)+'</small></div></div>').join(""):"No video jobs. Add a source first.";
 const sources=data.sources||[];
 $("sources").className=sources.length?"":"empty";
 $("sources").innerHTML=sources.length?sources.map(x=>'<div class="item"><div class="itembody"><b>'+esc(x.title)+'</b><small>'+esc(x.platform)+' · '+esc(x.kind)+' · '+esc(x.usageBasis)+' · '+esc(x.mediaStatus)+' · <a href="'+esc(x.referenceUrl)+'" target="_blank" rel="noopener noreferrer">Original</a></small></div><button class="btn" data-media="'+esc(x.id)+'">Link file</button></div>').join(""):"No sources imported yet.";
@@ -50,6 +59,13 @@ $("runs").className=data.runs.length?"":"empty";$("runs").innerHTML=data.runs.le
 async function refresh(){if(!token){alertMsg("Enter your admin token to connect.");return;}try{show(await api("/api/dashboard"));alertMsg("Dashboard connected. Research data shown only when fetched from the YouTube API.",true)}catch(e){alertMsg(e.message)}}
 $("connect").onclick=()=>{token=$("token").value.trim();sessionStorage.setItem("ct_admin",token);refresh()};
 $("reload").onclick=refresh;
+async function queueVideo(mode){
+ const sourceId=$(mode==="short"?"shortSource":"longSource").value.trim();
+ const clipCount=mode==="short"?1:Number($("longCount").value);
+ try{const r=await api("/api/process/create","POST",{sourceId,mode,clipCount,seconds:30});if(!r.ok)throw Error(r.error);await refresh();alertMsg(r.note,true)}catch(e){alertMsg(e.message)}
+}
+$("queueShort").onclick=()=>queueVideo("short");$("queueLong").onclick=()=>queueVideo("long");
+
 $("importSource").onclick=async()=>{
  const button=$("importSource");button.disabled=true;
  try{const r=await api("/api/sources","POST",{url:$("sourceUrl").value.trim(),title:$("sourceTitle").value.trim(),usageBasis:$("sourceUsage").value});if(!r.ok)throw Error(r.error);await refresh();alertMsg("Imported "+r.platform+" reference. "+r.note,true);$("sourceUrl").value="";$("sourceTitle").value=""}catch(e){alertMsg(e.message)}finally{button.disabled=false}

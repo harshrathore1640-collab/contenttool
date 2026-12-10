@@ -8,7 +8,8 @@
     "check": "tsc --noEmit",
     "deploy": "npm run build:web && wrangler deploy",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "build:web": "node scripts/build-web.mjs"
+    "build:web": "node scripts/build-web.mjs",
+    "test:browser": "playwright test tests/browser-e2e.spec.mjs --workers=1"
   },
   "dependencies": {
     "agents": "latest",
@@ -19,6 +20,7 @@
     "@cloudflare/workers-types": "latest",
     "typescript": "latest",
     "wrangler": "latest",
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "@playwright/test": "^1.56.1"
   }
 }

@@ -4,7 +4,7 @@ import {readinessStages,draftSlotPlan} from "./pipeline";
 import {igReady} from "./publishing";
 import { DAILY_TARGET, draftCaption, freePostingSlots, validDay } from "./planner";
 import { parseVideoReference, normalizeMediaUrl, lookupYouTubeDetails, lookupYouTubeEmbed, SEARCH_PROFILES, classifyDuration, type SourceUsage } from "./videoSources";
-export type Env = {ContentAgent:DurableObjectNamespace<ContentAgent>;ADMIN_TOKEN?:string;YOUTUBE_API_KEY?:string;MEDIA_HOSTS?:string;MEDIA_BUCKET?:R2Bucket;MEDIA_SIGNING_KEY?:string;IG_USER_ID?:string;IG_ACCESS_TOKEN?:string;IG_API_VERSION?:string;IG_PUBLISH_ENABLED?:string};
+export type Env = {ContentAgent:DurableObjectNamespace<ContentAgent>;ADMIN_TOKEN?:string;YOUTUBE_API_KEY?:string;MEDIA_HOSTS?:string;MEDIA_BUCKET?:R2Bucket;MEDIA_SIGNING_KEY?:string;IG_USER_ID?:string;IG_ACCESS_TOKEN?:string;IG_API_VERSION?:string;PUBLIC_ORIGIN?:string;IG_PUBLISH_ENABLED?:string};
 export class ContentAgent extends Agent<Env> {
   private init(){
     this.sql`CREATE TABLE IF NOT EXISTS research (id TEXT PRIMARY KEY,title TEXT NOT NULL,channel TEXT NOT NULL,url TEXT NOT NULL,thumbnail TEXT NOT NULL,published_at TEXT NOT NULL,views INTEGER NOT NULL,likes INTEGER NOT NULL,comments INTEGER NOT NULL,score INTEGER NOT NULL,seen_at TEXT NOT NULL)`;

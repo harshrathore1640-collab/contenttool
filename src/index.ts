@@ -14,14 +14,14 @@ function authorized(req:Request,env:Env){
 export default {
   async fetch(request:Request,env:Env){
     const path=new URL(request.url).pathname;
-    if(path==="/"&&request.method==="GET")return new Response(dashboardHtml,{headers:{"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none';","X-Content-Type-Options":"nosniff"}});
+    if(path==="/"&&request.method==="GET")return new Response(dashboardHtml,{headers:{"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none';","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Cache-Control":"no-store","X-Frame-Options":"DENY"}});
     if(path.startsWith("/media/")&&(request.method==="GET"||request.method==="HEAD")){
       const key=path.slice("/media/".length),params=new URL(request.url).searchParams;
       if(!env.MEDIA_BUCKET||!env.MEDIA_SIGNING_KEY||!await verifyMedia(key,env.MEDIA_SIGNING_KEY,params.get("expires")||"",params.get("sig")||""))
         return new Response("Not found",{status:404});
       const file=await env.MEDIA_BUCKET.head(key);
       if(!file)return new Response("Not found",{status:404});
-      const headers=new Headers({"Content-Type":"video/mp4","Accept-Ranges":"bytes","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"});
+      const headers=new Headers({"Content-Type":"video/mp4","Accept-Ranges":"bytes","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});
       const range=request.headers.get("Range");
       if(range){
         const match=range.match(/^bytes=(\d+)-(\d*)$/);
@@ -39,7 +39,7 @@ export default {
       const object=await env.MEDIA_BUCKET.get(key);
       return object?new Response(object.body,{status:200,headers}):new Response("Not found",{status:404});
     }
-    if(path==="/health")return json({ok:true,service:"gta-contenttool",publishingEnabled:false});
+    if(path==="/health"&&request.method==="GET")return json({ok:true,service:"gta-contenttool",publishingEnabled:igReady(env),storageConfigured:Boolean(env.MEDIA_BUCKET),adminConfigured:Boolean(env.ADMIN_TOKEN)});
     if(!path.startsWith("/api/"))return new Response("Not found",{status:404});
     if(!authorized(request,env))return json({error:"Unauthorized or ADMIN_TOKEN missing"},401);
     try{

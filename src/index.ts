@@ -15,18 +15,29 @@ export default {
   async fetch(request:Request,env:Env){
     const path=new URL(request.url).pathname;
     if(path==="/"&&request.method==="GET")return new Response(dashboardHtml,{headers:{"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none';","X-Content-Type-Options":"nosniff"}});
-    if(path.startsWith("/media/")&&request.method==="GET"){
-      const key=path.slice("/media/".length),expiry=new URL(request.url).searchParams.get("expires")||"",sig=new URL(request.url).searchParams.get("sig")||"";
-      if(!env.MEDIA_BUCKET||!env.MEDIA_SIGNING_KEY||!await verifyMedia(key,env.MEDIA_SIGNING_KEY,expiry,sig))return new Response("Not found",{status:404});
-      const range=request.headers.get("Range");
-      const match=range?.match(/^bytes=(\d+)-(\d*)$/);
-      if(range&&!match)return new Response("Invalid range",{status:416});
-      const options=match?{range:{offset:Number(match[1]),length:match[2]?Number(match[2])-Number(match[1])+1:undefined}}:undefined;
-      const item=await env.MEDIA_BUCKET.get(key,options);
-      if(!item)return new Response("Not found",{status:404});
+    if(path.startsWith("/media/")&&(request.method==="GET"||request.method==="HEAD")){
+      const key=path.slice("/media/".length),params=new URL(request.url).searchParams;
+      if(!env.MEDIA_BUCKET||!env.MEDIA_SIGNING_KEY||!await verifyMedia(key,env.MEDIA_SIGNING_KEY,params.get("expires")||"",params.get("sig")||""))
+        return new Response("Not found",{status:404});
+      const file=await env.MEDIA_BUCKET.head(key);
+      if(!file)return new Response("Not found",{status:404});
       const headers=new Headers({"Content-Type":"video/mp4","Accept-Ranges":"bytes","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"});
-      if(match){const start=Number(match[1]),total=item.size;const end=match[2]?Number(match[2]):total-1;headers.set("Content-Range",`bytes ${start}-${end}/${total}`);}
-      return new Response(item.body,{status:match?206:200,headers});
+      const range=request.headers.get("Range");
+      if(range){
+        const match=range.match(/^bytes=(\d+)-(\d*)$/);
+        if(!match)return new Response("Unsupported Range",{status:416});
+        const start=Number(match[1]),end=match[2]?Number(match[2]):file.size-1;
+        if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||end>=file.size)return new Response("Invalid Range",{status:416});
+        headers.set("Content-Range",`bytes ${start}-${end}/${file.size}`);
+        headers.set("Content-Length",String(end-start+1));
+        if(request.method==="HEAD")return new Response(null,{status:206,headers});
+        const object=await env.MEDIA_BUCKET.get(key,{range:{offset:start,length:end-start+1}});
+        return object?new Response(object.body,{status:206,headers}):new Response("Not found",{status:404});
+      }
+      headers.set("Content-Length",String(file.size));
+      if(request.method==="HEAD")return new Response(null,{status:200,headers});
+      const object=await env.MEDIA_BUCKET.get(key);
+      return object?new Response(object.body,{status:200,headers}):new Response("Not found",{status:404});
     }
     if(path==="/health")return json({ok:true,service:"gta-contenttool",publishingEnabled:false});
     if(!path.startsWith("/api/"))return new Response("Not found",{status:404});

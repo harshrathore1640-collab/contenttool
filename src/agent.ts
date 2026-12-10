@@ -2,21 +2,22 @@ import { Agent } from "agents";
 import { calculateScore, TOPICS } from "./score";
 import { DAILY_TARGET, draftCaption, freePostingSlots, validDay } from "./planner";
 import { parseVideoReference, normalizeMediaUrl, lookupYouTubeDetails, lookupYouTubeEmbed, SEARCH_PROFILES, classifyDuration, type SourceUsage } from "./videoSources";
-export type Env = {ContentAgent:DurableObjectNamespace<ContentAgent>;ADMIN_TOKEN?:string;YOUTUBE_API_KEY?:string;MEDIA_HOSTS?:string};
+export type Env = {ContentAgent:DurableObjectNamespace<ContentAgent>;ADMIN_TOKEN?:string;YOUTUBE_API_KEY?:string;MEDIA_HOSTS?:string;MEDIA_BUCKET?:R2Bucket;MEDIA_SIGNING_KEY?:string;IG_USER_ID?:string;IG_ACCESS_TOKEN?:string;IG_API_VERSION?:string;IG_PUBLISH_ENABLED?:string};
 export class ContentAgent extends Agent<Env> {
   private init(){
     this.sql`CREATE TABLE IF NOT EXISTS research (id TEXT PRIMARY KEY,title TEXT NOT NULL,channel TEXT NOT NULL,url TEXT NOT NULL,thumbnail TEXT NOT NULL,published_at TEXT NOT NULL,views INTEGER NOT NULL,likes INTEGER NOT NULL,comments INTEGER NOT NULL,score INTEGER NOT NULL,seen_at TEXT NOT NULL)`;
     this.sql`CREATE TABLE IF NOT EXISTS ideas (id TEXT PRIMARY KEY,research_id TEXT,title TEXT NOT NULL,caption TEXT NOT NULL,status TEXT NOT NULL,planned_at TEXT,created_at TEXT NOT NULL)`;
     this.sql`CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY,status TEXT NOT NULL,info TEXT NOT NULL,created_at TEXT NOT NULL)`;
     this.sql`CREATE TABLE IF NOT EXISTS process_jobs (id TEXT PRIMARY KEY,source_id TEXT NOT NULL,mode TEXT NOT NULL,clip_count INTEGER NOT NULL,seconds INTEGER NOT NULL,status TEXT NOT NULL,lease TEXT,lease_until TEXT,detail TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL)`;
+    this.sql`CREATE TABLE IF NOT EXISTS media_clips (job_id TEXT NOT NULL,clip_index INTEGER NOT NULL,key TEXT NOT NULL,size INTEGER NOT NULL,uploaded_at TEXT NOT NULL,container_id TEXT,ig_media_id TEXT,publish_status TEXT NOT NULL DEFAULT 'stored',caption TEXT NOT NULL DEFAULT '',PRIMARY KEY(job_id,clip_index))`;
     this.sql`CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY,platform TEXT NOT NULL,external_id TEXT NOT NULL,reference_url TEXT NOT NULL,title TEXT NOT NULL,channel TEXT NOT NULL,thumbnail TEXT NOT NULL,kind TEXT NOT NULL,duration_seconds INTEGER,view_count INTEGER NOT NULL DEFAULT 0,usage_basis TEXT NOT NULL,media_url TEXT,media_status TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(platform,external_id))`;
   }
   dashboard(){
     this.init();
-    return {processJobs:this.sql`SELECT id,source_id AS sourceId,mode,clip_count AS clipCount,seconds,status,detail,created_at AS createdAt,updated_at AS updatedAt FROM process_jobs ORDER BY created_at DESC LIMIT 50`,sources:this.sql`SELECT id,platform,reference_url AS referenceUrl,title,channel,thumbnail,kind,duration_seconds AS durationSeconds,view_count AS viewCount,usage_basis AS usageBasis,media_status AS mediaStatus,created_at AS createdAt FROM sources ORDER BY created_at DESC LIMIT 60`,research:this.sql`SELECT id,title,channel,url,thumbnail,published_at AS publishedAt,views,likes,comments,score FROM research ORDER BY score DESC LIMIT 40`,
+    return {mediaClips:this.sql`SELECT job_id AS jobId,clip_index AS clipIndex,size,publish_status AS publishStatus,ig_media_id AS igMediaId,uploaded_at AS uploadedAt FROM media_clips ORDER BY uploaded_at DESC LIMIT 60`,processJobs:this.sql`SELECT id,source_id AS sourceId,mode,clip_count AS clipCount,seconds,status,detail,created_at AS createdAt,updated_at AS updatedAt FROM process_jobs ORDER BY created_at DESC LIMIT 50`,sources:this.sql`SELECT id,platform,reference_url AS referenceUrl,title,channel,thumbnail,kind,duration_seconds AS durationSeconds,view_count AS viewCount,usage_basis AS usageBasis,media_status AS mediaStatus,created_at AS createdAt FROM sources ORDER BY created_at DESC LIMIT 60`,research:this.sql`SELECT id,title,channel,url,thumbnail,published_at AS publishedAt,views,likes,comments,score FROM research ORDER BY score DESC LIMIT 40`,
       ideas:this.sql`SELECT id,research_id AS researchId,title,caption,status,planned_at AS plannedAt,created_at AS createdAt FROM ideas ORDER BY created_at DESC LIMIT 100`,
       runs:this.sql`SELECT status,info,created_at AS createdAt FROM runs ORDER BY created_at DESC LIMIT 8`,
-      configured:{youtube:Boolean(this.env.YOUTUBE_API_KEY),instagram:false,publisher:false,videoEditor:false},targetPerDay:10};
+      configured:{youtube:Boolean(this.env.YOUTUBE_API_KEY),instagram:Boolean(this.env.IG_USER_ID),publisher:this.env.IG_PUBLISH_ENABLED==="true",videoEditor:true,storage:Boolean(this.env.MEDIA_BUCKET)},targetPerDay:10};
   }
   async discover(){
     this.init();
@@ -137,6 +138,50 @@ export class ContentAgent extends Agent<Env> {
     return rows.length?{ok:true,status}:{ok:false,error:"Lease invalid, expired, or job already completed"};
   }
 
+  verifyUploadLease(id:string,lease:string){
+    this.init();
+    const now=new Date().toISOString();
+    const rows=this.sql`SELECT id FROM process_jobs WHERE id=${id} AND lease=${lease} AND status='claimed' AND lease_until>=${now} LIMIT 1`;
+    return rows.length>0;
+  }
+  uploadedClip(id:string,lease:string,index:number,key:string,size:number){
+    this.init();
+    if(!this.verifyUploadLease(id,lease))return {ok:false,error:"Invalid or expired job lease"};
+    const now=new Date().toISOString();
+    this.sql`INSERT INTO media_clips(job_id,clip_index,key,size,uploaded_at) VALUES(${id},${index},${key},${size},${now}) ON CONFLICT(job_id,clip_index) DO UPDATE SET key=excluded.key,size=excluded.size,uploaded_at=excluded.uploaded_at`;
+    return {ok:true,jobId:id,clipIndex:index,status:"stored"};
+  }
+  clipInfo(id:string,index:number){
+    this.init();
+    const rows=this.sql`SELECT m.job_id AS jobId,m.clip_index AS clipIndex,m.key,m.size,m.container_id AS containerId,m.ig_media_id AS igMediaId,m.publish_status AS status,m.caption,s.usage_basis AS usageBasis FROM media_clips m JOIN process_jobs j ON j.id=m.job_id JOIN sources s ON s.id=j.source_id WHERE m.job_id=${id} AND m.clip_index=${index} LIMIT 1` as Array<{jobId:string;clipIndex:number;key:string;size:number;containerId:string|null;igMediaId:string|null;status:string;caption:string;usageBasis:string}>;
+    return rows[0]||null;
+  }
+  beginPublication(id:string,index:number,container:string,caption:string){
+    this.init();
+    const c=this.clipInfo(id,index);
+    if(!c||c.status!=="stored")return {ok:false,error:"Clip not ready for publication"};
+    const rows=this.sql`UPDATE media_clips SET container_id=${container},publish_status='processing',caption=${caption} WHERE job_id=${id} AND clip_index=${index} AND publish_status='stored'`;
+    return {ok:true,status:"processing",containerId:container};
+  }
+  publicationStatus(id:string,index:number,status:string){
+    this.init();this.sql`UPDATE media_clips SET publish_status=${status} WHERE job_id=${id} AND clip_index=${index} AND publish_status IN ('processing','ready','error')`;
+    return {ok:true,status};
+  }
+  claimPublication(id:string,index:number){
+    this.init();
+    const claimed=this.sql`UPDATE media_clips SET publish_status='publishing' WHERE job_id=${id} AND clip_index=${index} AND publish_status='ready' RETURNING job_id`;
+    return claimed.length===1;
+  }
+  publicationReview(id:string,index:number){
+    this.init();
+    this.sql`UPDATE media_clips SET publish_status='needs-review' WHERE job_id=${id} AND clip_index=${index} AND publish_status='publishing'`;
+    return {ok:false,status:"needs-review",error:"Meta API outcome requires manual reconciliation before retrying"};
+  }
+  publicationComplete(id:string,index:number,mediaId:string){
+    this.init();
+    this.sql`UPDATE media_clips SET publish_status='published',ig_media_id=${mediaId} WHERE job_id=${id} AND clip_index=${index} AND publish_status='publishing'`;
+    return {ok:true,status:"published",mediaId};
+  }
   addIdea(researchId:string){
     this.init();
     const rows=this.sql`SELECT id,title FROM research WHERE id=${researchId} LIMIT 1` as Array<{id:string;title:string}>;

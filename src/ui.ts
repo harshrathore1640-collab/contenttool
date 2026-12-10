@@ -32,6 +32,14 @@ export const dashboardHtml = `<!doctype html>
 <div class="panel"><h2>Pipeline B · Long gameplay → clips</h2><p class="tiny">Use a long gameplay video to extract several 15–60 second clip candidates.</p><label class="tiny">Source ID</label><input class="field" id="longSource" placeholder="youtube:..."><label class="tiny">Number of clips (1–10)</label><input class="field" id="longCount" type="number" min="1" max="10" value="5"><button id="queueLong" class="btn primary">Queue long-video clipping</button></div>
 </div></section>
 <section class="panel"><h2>FFmpeg processing queue</h2><div class="desc">Queued / claimed / rendered-local / failed. “Rendered-local” is not published to Instagram.</div><div id="processJobs" class="empty">No render jobs yet.</div></section></div>
+<div class="layout"><section class="panel"><h2>Cloud media and Instagram publishing</h2>
+<div class="desc">Stored clips appear here once the external processor uploads them. Publishing is disabled until you explicitly configure the required Meta credentials.</div>
+<div id="mediaClips" class="empty">No uploaded MP4s found. Configure an eligible R2 bucket and enable processor uploads first.</div>
+</section><section class="panel"><h2>Publishing safeguards</h2><div class="stack">
+<div class="status"><span>Storage binding</span><b id="storageStatus">Unconfigured</b></div>
+<div class="status"><span>Instagram account</span><b id="instagramStatus">Unconfigured</b></div>
+<div class="status"><span>Real publishing</span><b id="publishingStatus">Disabled</b></div>
+</div><p class="tiny">You can preview a prepared video URL and caption without posting. Creating a Meta container and publishing require explicit separate actions.</p></section></div>
 <div class="layout"><section class="panel"><h2>Content idea queue</h2><div class="desc">Save content concepts and plan publication times. Planning does not publish to Instagram.</div><div class="buttons" style="margin-bottom:16px"><button class="btn primary" id="autoPlan">✦ &nbsp; Plan up to 10 ideas for a day</button></div><div id="ideas" class="empty">No saved ideas yet. Use “Add idea” on a research result.</div></section>
 <section class="panel"><h2>Production settings</h2><div class="desc">Daily workflow target · India Standard Time</div><div class="stack"><div class="status"><span>Daily research checks</span><b>2</b></div><div class="status"><span>Draft planning / day</span><b>10</b></div><div class="status"><span>Publishing mode</span><b class="warning">Off</b></div><div class="status"><span>Auto-download</span><b class="warning">Off</b></div><div class="status"><span>Cloudflare paid services</span><b class="green">None enabled by app</b></div></div><div class="alert">Next phase: authorized footage import, editing benchmark and account-specific Instagram publishing.</div></section></div>
 </main></div>
@@ -49,6 +57,12 @@ $("research").className=research.length?"":"empty";
 $("research").innerHTML=research.length?research.map(x=>'<div class="item"><img class="thumb" src="'+esc(x.thumbnail)+'" alt=""><div class="itembody"><b title="'+esc(x.title)+'">'+esc(x.title)+'</b><small>'+esc(x.channel)+' · '+Number(x.views).toLocaleString()+' views · <a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">View source</a></small></div><span class="score">'+x.score+'</span><button class="btn" data-add="'+esc(x.id)+'">+ Idea</button></div>').join(""):"No research results. Configure YouTube API and run discovery.";
 const jobs=data.processJobs||[];$("processJobs").className=jobs.length?"":"empty";
 $("processJobs").innerHTML=jobs.length?jobs.map(j=>'<div class="item"><div class="itembody"><b>'+esc(j.mode==="short"?"Short/Reel edit":"Long video → "+j.clipCount+" clips")+'</b><small>'+esc(j.sourceId)+' · '+esc(j.status)+'</small><small> '+esc(j.detail)+'</small></div></div>').join(""):"No video jobs. Add a source first.";
+const clips=data.mediaClips||[];
+$("storageStatus").textContent=data.configured.storage?"Connected":"Unconfigured";
+$("instagramStatus").textContent=data.configured.instagram?"Connected":"Unconfigured";
+$("publishingStatus").textContent=data.configured.publisher?"Enabled":"Disabled";
+$("mediaClips").className=clips.length?"":"empty";
+$("mediaClips").innerHTML=clips.length?clips.map(c=>'<div class="item"><div class="itembody"><b>Clip '+esc(c.clipIndex)+' · '+esc(c.jobId)+'</b><small>'+esc(c.publishStatus)+' · '+Math.round(Number(c.size)/1024)+' KB'+(c.igMediaId?' · Instagram ID '+esc(c.igMediaId):'')+'</small></div><button class="btn" data-prepare="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Preview</button><button class="btn" data-create-reel="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Create IG container</button><button class="btn" data-check-reel="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Check</button><button class="btn" data-confirm-reel="'+esc(c.jobId)+'" data-clip="'+esc(c.clipIndex)+'">Publish</button></div>').join(""):"No uploaded MP4s yet.";
 const sources=data.sources||[];
 $("sources").className=sources.length?"":"empty";
 $("sources").innerHTML=sources.length?sources.map(x=>'<div class="item"><div class="itembody"><b>'+esc(x.title)+'</b><small>'+esc(x.platform)+' · '+esc(x.kind)+' · '+esc(x.usageBasis)+' · '+esc(x.mediaStatus)+' · <a href="'+esc(x.referenceUrl)+'" target="_blank" rel="noopener noreferrer">Original</a></small></div><button class="btn" data-media="'+esc(x.id)+'">Link file</button></div>').join(""):"No sources imported yet.";
@@ -76,6 +90,24 @@ $("autoPlan").onclick=async()=>{const today=new Date().toLocaleDateString("en-CA
 $("discover").onclick=async()=>{const button=$("discover");button.disabled=true;alertMsg("Researching YouTube...");try{const r=await api("/api/discover","POST");if(!r.ok)throw Error(r.error);await refresh();alertMsg("Discovery complete: "+r.found+" videos fetched.",true)}catch(e){alertMsg(e.message)}finally{button.disabled=false}};
 document.addEventListener("click",async e=>{
 const add=e.target.closest("[data-add]"),plan=e.target.closest("[data-plan]"),media=e.target.closest("[data-media]");
+const action=e.target.closest("[data-prepare],[data-create-reel],[data-check-reel],[data-confirm-reel]");
+if(action){
+ const jobId=action.dataset.prepare||action.dataset.createReel||action.dataset.checkReel||action.dataset.confirmReel;
+ const clipIndex=Number(action.dataset.clip);
+ const preview=!!action.dataset.prepare,create=!!action.dataset.createReel,check=!!action.dataset.checkReel,confirm=!!action.dataset.confirmReel;
+ const caption=(preview||create)?prompt("Caption for the Reel","GTA gaming highlight 🎮 #GTA6 #Gaming"):undefined;
+ if((preview||create)&&caption===null)return;
+ if(create&&!window.confirm("Create the Instagram Reel container? This contacts Meta but does not publish."))return;
+ if(confirm&&!window.confirm("Publish this Reel publicly to the connected Instagram account?"))return;
+ const path=preview?"/api/publish/prepare":create?"/api/publish/create":check?"/api/publish/check":"/api/publish/confirm";
+ try{
+  const r=await api(path,"POST",{jobId,clipIndex,...(caption!==undefined?{caption}: {})});
+  if(!r.ok)throw Error(r.error||"Request failed");
+  await refresh();
+  if(preview){alertMsg("Preview created; Instagram publishing not started. Signed video URL valid until "+r.expiresAt,true);}
+  else alertMsg("Instagram operation completed: "+r.status,true);
+ }catch(e){alertMsg(e.message)}
+}
 if(media){const mediaUrl=prompt("Enter an HTTPS video file URL from a hostname configured in MEDIA_HOSTS");if(!mediaUrl)return;try{const r=await api("/api/sources/media","POST",{sourceId:media.dataset.media,mediaUrl});if(!r.ok)throw Error(r.error);await refresh();alertMsg(r.note,true)}catch(e){alertMsg(e.message)}}
 
 if(add){try{const r=await api("/api/ideas","POST",{researchId:add.dataset.add});if(!r.ok)throw Error(r.error);await refresh()}catch(e){alertMsg(e.message)}}

@@ -1,27 +1,48 @@
 name: Validate Cloudflare Worker
 on:
   push:
-    branches: [main, "feat/ai-subtitles-hooks"]
+    branches: [main, "feat/media-storage-publishing-prep"]
   pull_request:
     branches: [main]
 permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Ensure FFmpeg available
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
       - run: npm install --no-audit --no-fund
       - run: npm run test
       - name: Python unit tests and real FFmpeg video exports
         run: |
           python3 -m unittest discover -s processor -p 'test_*.py' -v
+      - run: python3 -m py_compile processor/worker_client.py
       - run: npm run check
       - run: npx wrangler deploy --dry-run --outdir dist
+      - name: Local R2 file transfer and signed media smoke test
+        run: |
+          printf 'ADMIN_TOKEN=ci-local-token\nMEDIA_SIGNING_KEY=local-only-ci-secret-not-production\n' > .dev.vars
+          npx wrangler dev --config wrangler.r2-local.jsonc --port 8794 > /tmp/contenttool-r2.log 2>&1 &
+          WORKER_PID=$!
+          trap 'kill "$WORKER_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8794/health > /tmp/r2health.json 2>/dev/null; then READY=1; break; fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then cat /tmp/contenttool-r2.log; exit 1; fi
+          python3 tests/storageSmoke.py
       - name: Smoke-test local Worker and Durable Object
         run: |
           echo 'ADMIN_TOKEN=ci-local-token' > .dev.vars

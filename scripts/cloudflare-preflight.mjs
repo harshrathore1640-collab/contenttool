@@ -1,3 +1,5 @@
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
 /** Read-only Cloudflare preflight; never creates, deploys or changes billing. */
 export async function preflight({token,accountId,expectedSubdomain,fetcher=fetch}){
  if(!token||!accountId)throw Error("Cloudflare deployment credentials are missing");
@@ -23,7 +25,7 @@ export async function preflight({token,accountId,expectedSubdomain,fetcher=fetch
   freeSubscriptionVerified:false,
   note:"Usage model does not establish subscription price. Operator must confirm Workers Free in Cloudflare Dashboard."};
 }
-if(import.meta.url===new URL("file://"+process.argv[1]).href){
+if(import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const {CLOUDFLARE_API_TOKEN:token,CLOUDFLARE_ACCOUNT_ID:accountId}=process.env;
  try{
   const result=await preflight({token,accountId,expectedSubdomain:"harshrathore1640"});

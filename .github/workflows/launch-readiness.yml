@@ -1,0 +1,27 @@
+name: ContentTool Launch Readiness (read-only)
+on:
+  workflow_dispatch:
+    inputs:
+      free_plan_confirmed:
+        description: "Have you personally verified Workers Free in Cloudflare Dashboard?"
+        required: true
+        type: choice
+        options: ["NO", "YES"]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_ACCOUNT_ID: "95f6c026d8ce3c03f9044ad45ba4a4c9"
+      CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}"
+      ADMIN_TOKEN: "${{ secrets.CONTENTTOOL_ADMIN_TOKEN }}"
+      FREE_PLAN_CONFIRMED: "${{ inputs.free_plan_confirmed }}"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check blockers without deploying or exposing secrets
+        run: node scripts/launch-readiness.mjs

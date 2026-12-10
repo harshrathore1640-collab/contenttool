@@ -65,7 +65,8 @@ el("loadLink").addEventListener("click",async()=>{
   if(kind.kind==="direct"){
    const file=await fetchDirectVideo(kind.url,{onStatus:say});
    setSourceFile(file);
-   el("origin").value="local";el("origin").dispatchEvent(new Event("change"));
+   el("origin").value="direct";el("origin").dispatchEvent(new Event("change"));
+   el("sourceUrl").value=kind.url;
   }else{
    clearPreview();
    el("origin").value=kind.kind;el("origin").dispatchEvent(new Event("change"));

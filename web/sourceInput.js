@@ -8,6 +8,7 @@ export function classifyLink(raw){
   return {kind:"youtube",url:normalizeSourceReference(url.href,"youtube")};
  if(["instagram.com","www.instagram.com"].includes(host))
   return {kind:"instagram",url:normalizeSourceReference(url.href,"instagram")};
+ if(host.includes("youtube.com")||host.includes("instagram.com")||host.includes("youtu.be"))throw Error("Deceptive platform hostname is not accepted.");
  if(host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host)||host.includes(":")||!host.includes("."))throw Error("Use a public HTTPS video file URL.");
  if(!/\.(?:mp4|m4v|mov)(?:$)/i.test(url.pathname))throw Error("Use an HTTPS direct MP4/MOV file link or an official YouTube/Instagram video page.");
  return {kind:"direct",url:url.href};

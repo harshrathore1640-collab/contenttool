@@ -1,9 +1,14 @@
 // Media provenance is user-supplied information; it never establishes ownership or permission.
-export const MEDIA_ORIGINS = Object.freeze(["local","youtube","instagram"]);
+export const MEDIA_ORIGINS = Object.freeze(["local","direct","youtube","instagram"]);
 export const USAGE_BASIS = Object.freeze(["owned","licensed","creator-permitted"]);
 export function normalizeSourceReference(value,origin){
  const raw=String(value||"").trim();
- if(origin==="local")return raw?null:null;
+ if(origin==="local")return null;
+ if(origin==="direct"){
+  let u;try{u=new URL(raw)}catch{throw Error("Enter a valid direct HTTPS video file link.");}
+  if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||!/\\.(?:mp4|m4v|mov)$/i.test(u.pathname))throw Error("Invalid direct video file link.");
+  return u.href;
+ }
  if(!["youtube","instagram"].includes(origin))throw Error("Unknown media origin.");
  let u;try{u=new URL(raw)}catch{throw Error("Enter a valid HTTPS source video link.");}
  if(u.protocol!=="https:"||u.username||u.password||u.port)throw Error("Only standard HTTPS video URLs are accepted.");

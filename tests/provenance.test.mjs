@@ -28,3 +28,5 @@ test("MP4 output signature validation and genuine export report",()=>{
  assert.equal(report.clips.length,1);
  assert.equal(report.provenance.usageBasis,"licensed");
 });
+
+test("direct HTTPS video URLs retain provenance",()=>{const p=validateUsage({origin:"direct",reference:"https://cdn.example.com/video.mp4",usageBasis:"owned",confirmed:true});assert.equal(p.sourceUrl,"https://cdn.example.com/video.mp4");assert.throws(()=>validateUsage({origin:"direct",reference:"http://cdn.example.com/video.mp4",usageBasis:"owned",confirmed:true}));});

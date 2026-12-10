@@ -6,7 +6,7 @@ h1{font-size:33px;margin:14px 0 9px;letter-spacing:-1.1px}p{line-height:1.65;col
 h2{font-size:19px;margin:0 0 12px}.chip{display:inline-block;border:1px solid #374969;border-radius:30px;padding:7px 13px;color:#a6e8d1;font-size:12px}
 video{width:100%;max-height:460px;background:black;border-radius:11px;margin:15px 0}.field{width:100%;border-radius:9px;border:1px solid #445173;background:#0d1421;color:#fff;padding:12px;font:inherit;margin:6px 0 15px}
 label{display:block;font-size:13px;color:#b8c4db}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.btn{border:0;border-radius:10px;padding:12px 17px;background:#7558e8;color:#fff;font-weight:700;cursor:pointer}.btn:disabled{opacity:.45;cursor:wait}
-.alert{padding:14px;background:#222b3d;border-radius:10px;line-height:1.55;font-size:13px;margin-top:15px;color:#c0d0ea}.out{display:flex;justify-content:space-between;align-items:center;padding:13px;border-top:1px solid #364057}.out a{font-weight:700}.muted{font-size:13px;color:#96a5bd}
+.alert{padding:14px;background:#222b3d;border-radius:10px;line-height:1.55;font-size:13px;margin-top:15px;color:#c0d0ea}.out{display:flex;justify-content:space-between;align-items:center;padding:13px;border-top:1px solid #364057}.out a{font-weight:700}.muted{font-size:13px;color:#96a5bd}.rights{line-height:1.5;margin:10px 0 18px}.rights input{margin-right:8px}
 @media(max-width:800px){.row{grid-template-columns:1fr}h1{font-size:26px}} </style></head><body><main class="wrap">
 <a href="/">← Back to ContentTool dashboard</a><p class="chip">Cloudflare-hosted · Processing runs on this browser · No paid render service</p>
 <h1>Two-Pipeline Video Editor</h1>
@@ -15,8 +15,15 @@ label{display:block;font-size:13px;color:#b8c4db}.grid{display:grid;grid-templat
 <label for="file">Choose a permitted local video (maximum 250 MB)</label><input class="field" id="file" type="file" accept="video/*">
 <video id="preview" controls playsinline preload="metadata"></video>
 <div class="alert" id="status" role="status" aria-live="polite">Choose a video to begin. Large files and older phones may exceed browser memory limits.</div>
-<h2 style="margin-top:23px">Exported MP4 files</h2><div id="outputs" class="muted">No clips exported yet.</div>
+<h2 style="margin-top:23px">Exported MP4 files</h2><div id="outputs" class="muted">No clips exported yet.</div><p><a id="report" hidden download="contenttool-export-report.json">Download source & export report (JSON)</a></p>
 </section><section class="panel"><h2>Editing settings</h2>
+<h2>Original media & usage</h2>
+<label for="origin">Where does this footage come from?</label>
+<select class="field" id="origin"><option value="local">My local recording / file</option><option value="youtube">YouTube video or Short</option><option value="instagram">Instagram Reel</option></select>
+<div id="sourceUrlWrap" hidden><label for="sourceUrl">Original public video link (reference only)</label><input id="sourceUrl" class="field" type="url" maxlength="2048" placeholder="https://www.youtube.com/shorts/..."></div>
+<label for="usageBasis">Your permission to use this footage</label><select class="field" id="usageBasis"><option value="owned">I recorded / own this video</option><option value="licensed">I have a license to edit it</option><option value="creator-permitted">Creator gave permission to reuse it</option></select>
+<label class="rights"><input id="rightsConfirm" type="checkbox"> I confirm I have the necessary permission to edit this footage. A public link alone does not grant reuse rights.</label>
+<h2 style="margin-top:23px">Video pipeline</h2>
 <label for="mode">Pipeline</label><select class="field" id="mode"><option value="short">A — Edit existing Short/Reel</option><option value="long">B — Long gameplay → multiple clips</option></select>
 <div class="grid"><div><label for="start">Start (seconds)</label><input id="start" class="field" type="number" min="0" step=".1" value="0"></div><div><label for="seconds">Length (seconds)</label><input id="seconds" class="field" type="number" min="2" max="60" value="30"></div></div>
 <div id="countWrap"><label for="count">Number of clips (browser limit: 3)</label><input class="field" id="count" type="number" min="1" max="3" value="3"></div>

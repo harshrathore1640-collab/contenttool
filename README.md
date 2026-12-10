@@ -103,3 +103,7 @@ A manual-only GitHub Actions workflow now prepares deployment to the existing Cl
 
 ## Phase 10 — Real browser export test
 An end-to-end Playwright test now opens the Cloudflare-hosted editor in Chromium and generates actual H.264 MP4 exports for **both** the Short/Reel and long-video paths. It validates nonempty output blobs. FFmpeg.wasm uses the browser's CPU; the Worker never processes video. This test uses synthetic input clips, not footage obtained from YouTube/Instagram. Real platform downloading and unattended editing remain separate work.
+
+## Phase 11 — Real-media import QA and export provenance
+
+The Cloudflare-hosted browser editor supports both established pathways: an existing Short/Reel file and long gameplay footage. Before exporting, the user records local/YouTube/Instagram origin, an optional canonical original-video URL, and an explicit self-attested reuse basis. This is operator-supplied information, **not independent copyright verification**. Exported MP4s are checked for the basic `ftyp` container signature, and a downloadable JSON report records the source file name/size, usage declaration, clip timestamps/sizes and that media remained local and unpublished. Browser CI covers export reports for both pipelines. Real external media retrieval and live deployment remain separate tasks; no billed Cloudflare product or Instagram posting is enabled.
